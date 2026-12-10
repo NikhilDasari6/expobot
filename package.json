@@ -1,0 +1,16 @@
+{
+  "name": "ai-text-explainer",
+  "version": "1.0.0",
+  "description": "Lightweight desktop overlay for instant AI explanations of selected text",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "start:wayland": "electron . --enable-features=UseOzonePlatform --ozone-platform=wayland"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}
