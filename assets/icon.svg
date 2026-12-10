@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C2230"/>
+      <stop offset="55%" stop-color="#13161D"/>
+      <stop offset="100%" stop-color="#0D1016"/>
+    </linearGradient>
+    <radialGradient id="glassGlow" cx="35%" cy="22%" r="70%">
+      <stop offset="0%" stop-color="#5AA9FF" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#5AA9FF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#5AA9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rimGrad" x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#5AA9FF" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="lensGrad" x1="68" y1="64" x2="188" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#89C4FF"/>
+      <stop offset="50%" stop-color="#5AA9FF"/>
+      <stop offset="100%" stop-color="#2E7CE6"/>
+    </linearGradient>
+    <linearGradient id="sheenGrad" x1="40" y1="24" x2="160" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Curved liquid-glass squircle container -->
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#glassGlow)"/>
+
+  <!-- Subtle top liquid-glass sheen -->
+  <path d="M72 22H184C211.6 22 234 44.4 234 72V92C194 114 146 122 22 104V72C22 44.4 44.4 22 72 22Z" fill="url(#sheenGrad)"/>
+
+  <!-- Specular hairline border -->
+  <rect x="17.5" y="17.5" width="221" height="221" rx="54.5" stroke="url(#rimGrad)" stroke-width="3"/>
+
+  <!-- Soft outer lens ring -->
+  <circle cx="128" cy="128" r="64" stroke="#5AA9FF" stroke-opacity="0.28" stroke-width="4" fill="#5AA9FF" fill-opacity="0.06"/>
+  <circle cx="128" cy="128" r="52" stroke="#89C4FF" stroke-opacity="0.45" stroke-width="2" fill="none"/>
+
+  <!-- 4-point Expobot sparkle inside the lens -->
+  <path
+    d="M128 76 C131 106, 150 125, 180 128 C150 131, 131 150, 128 180 C125 150, 106 131, 76 128 C106 125, 125 106, 128 76 Z"
+    fill="url(#lensGrad)"
+  />
+
+  <!-- Crisp inner specular core -->
+  <circle cx="128" cy="128" r="10" fill="#E8F4FF"/>
+
+  <!-- Accent satellite glint -->
+  <circle cx="174" cy="82" r="6.5" fill="#89C4FF" fill-opacity="0.9"/>
+</svg>

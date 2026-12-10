@@ -53,9 +53,11 @@
       const line = lines[i];
 
       // Fenced code block (```lang ... ```)
-      const fenceMatch = line.match(/^\s*```([a-zA-Z0-9_+-]*)\s*$/);
+      const fenceMatch = line.match(/^\s*```(.*)$/);
       if (fenceMatch) {
-        const lang = fenceMatch[1] ? escapeHtml(fenceMatch[1]) : '';
+        const rawInfo = fenceMatch[1].trim();
+        const langMatch = rawInfo.match(/^([a-zA-Z0-9_+-]+)/);
+        const lang = langMatch ? escapeHtml(langMatch[1]) : '';
         const codeLines = [];
         i += 1;
         while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
@@ -140,6 +142,8 @@
       }
       if (paraLines.length > 0) {
         out.push('<p>' + paraLines.join('<br>') + '</p>');
+      } else {
+        i += 1;
       }
     }
 

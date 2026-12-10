@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:;" />
-  <title>Explainer</title>
+  <title>Expobot</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />
@@ -12,12 +12,12 @@
 </head>
 <body>
   <div class="window-frame">
-    <main class="card" id="card" role="dialog" aria-label="AI Explainer" data-view="main" data-state="empty">
+    <main class="card" id="card" role="dialog" aria-label="Expobot" data-view="main" data-state="empty">
       <!-- Draggable compact header -->
       <header class="card-header" id="cardHeader">
         <div class="header-context" id="headerContext">
           <span class="quote-rule" aria-hidden="true"></span>
-          <span class="snippet-text" id="snippetText" title="">Explainer</span>
+          <span class="snippet-text" id="snippetText" title="">Expobot</span>
           <span class="truncated-badge" id="truncatedBadge" hidden title="Input was truncated to fit context limit">trimmed</span>
         </div>
 
@@ -107,10 +107,10 @@
             </form>
           </div>
 
-          <!-- Missing API key notice (shown if selection triggered without key) -->
+          <!-- Missing provider configuration notice (shown if selection triggered without key/provider) -->
           <div class="notice-banner" id="apiKeyNotice" hidden>
-            <div class="notice-text">
-              Add a Gemini API key to explain selections.
+            <div class="notice-text" id="apiKeyNoticeText">
+              Add a Gemini API key or switch to local Ollama to explain selections.
             </div>
             <button type="button" class="btn-secondary" id="openSettingsFromNotice">
               Open settings
@@ -184,36 +184,157 @@
       <!-- Inline Settings view -->
       <section class="view view-settings" id="settingsView" hidden aria-label="Settings">
         <form class="settings-form" id="settingsForm" autocomplete="off">
+          <!-- Provider segmented control -->
           <div class="field">
-            <label class="field-label" for="apiKeyInput">Gemini API key</label>
-            <div class="input-group">
-              <input
-                type="password"
-                id="apiKeyInput"
-                class="field-input"
-                placeholder="Paste your Gemini API key"
-                spellcheck="false"
-              />
+            <span class="field-label" id="providerLabel">Provider</span>
+            <div class="segmented" id="providerSegmented" role="radiogroup" aria-labelledby="providerLabel">
               <button
                 type="button"
-                class="field-toggle"
-                id="toggleKeyBtn"
-                aria-label="Show API key"
-                aria-pressed="false"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="true"
+                data-provider="gemini"
               >
-                Show
+                Gemini API
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-provider="ollama"
+              >
+                Ollama / Local
               </button>
             </div>
-            <p class="field-hint" id="apiKeyHint">Stored locally on this machine.</p>
           </div>
 
+          <!-- Gemini provider fields -->
+          <div class="provider-group" id="geminiFields">
+            <div class="field">
+              <label class="field-label" for="apiKeyInput">Gemini API key</label>
+              <div class="input-group">
+                <input
+                  type="password"
+                  id="apiKeyInput"
+                  class="field-input"
+                  placeholder="Paste your Gemini API key"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  class="field-toggle"
+                  id="toggleKeyBtn"
+                  aria-label="Show API key"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+              <p class="field-hint" id="apiKeyHint">Stored locally on this machine.</p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="modelSelect">Model</label>
+              <div class="select-wrap">
+                <select id="modelSelect" class="field-input field-select"></select>
+                <svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ollama / OpenAI-compatible provider fields -->
+          <div class="provider-group" id="ollamaFields" hidden>
+            <div class="field">
+              <label class="field-label" for="ollamaBaseUrlInput">Base URL</label>
+              <input
+                type="url"
+                id="ollamaBaseUrlInput"
+                class="field-input field-input--mono"
+                placeholder="http://localhost:11434/v1"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="ollamaModelInput">Model name</label>
+              <input
+                type="text"
+                id="ollamaModelInput"
+                class="field-input field-input--mono"
+                placeholder="llama3.2, qwen2.5:3b, gemma3:4b"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="ollamaApiKeyInput">API key <span class="field-optional">(optional)</span></label>
+              <div class="input-group">
+                <input
+                  type="password"
+                  id="ollamaApiKeyInput"
+                  class="field-input"
+                  placeholder="Optional for OpenRouter, Groq, or custom endpoints"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  class="field-toggle"
+                  id="toggleOllamaKeyBtn"
+                  aria-label="Show API key"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+              <p class="field-hint" id="ollamaApiKeyHint">No API key needed for local Ollama.</p>
+            </div>
+          </div>
+
+          <!-- Explainer Style -->
           <div class="field">
-            <label class="field-label" for="modelSelect">Model</label>
+            <label class="field-label" for="styleSelect">Style</label>
             <div class="select-wrap">
-              <select id="modelSelect" class="field-input field-select"></select>
+              <select id="styleSelect" class="field-input field-select"></select>
               <svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                 <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
+            </div>
+          </div>
+
+          <!-- Appearance segmented control -->
+          <div class="field">
+            <span class="field-label" id="themeLabel">Appearance</span>
+            <div class="segmented segmented--triple" id="themeSegmented" role="radiogroup" aria-labelledby="themeLabel">
+              <button
+                type="button"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="true"
+                data-theme-choice="dark"
+              >
+                Dark
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-theme-choice="light"
+              >
+                Light
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-theme-choice="system"
+              >
+                System
+              </button>
             </div>
           </div>
 

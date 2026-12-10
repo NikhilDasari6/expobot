@@ -1,6 +1,15 @@
 # Changelog
 
-All notable versions and changes made while building **AI Text Explainer**.
+All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
+
+## v1.0.0 — Full Open-Source Cross-Platform Release
+- **Cross-platform OS adapters**: Completed `WindowsAdapter` (PowerShell `SendKeys` selection capture with automatic clipboard restore, `pop-up-menu` overlay level) and added `MacOSAdapter` (`osascript` System Events selection capture with clipboard restore, `floating` + all-workspaces overlay behavior) alongside `LinuxWaylandAdapter` and `LinuxX11Adapter`.
+- **Local Ollama & OpenAI-compatible provider**: Added full streaming support in `src/main/gemini.js` for local Ollama (`http://localhost:11434/v1/chat/completions`) and any OpenAI-compatible endpoint with optional Bearer API key, multi-turn conversation history, cancellation, and actionable connection errors.
+- **Light, Dark & System curved liquid-glass themes**: Added a frosted pearl Light Glass theme (`:root[data-theme="light"]`) alongside Dark Glass and live `prefers-color-scheme` System syncing, plus a provider switcher and Expobot branding in inline Settings.
+- **Explainer Styles**: Added configurable explanation styles (`Concise`, `Detailed`, `Simple (ELI5)`, `Code & Technical`) wired end-to-end across config, IPC, Settings UI, and system instructions.
+- **Unit test suite & syntax checks**: Added zero-dependency unit tests (`tests/markdown.test.js`, `tests/config.test.js`, `tests/gemini.test.js`, `tests/platform.test.js`) powered by `node:test` and `npm run lint:syntax`.
+- **Packaging & branding**: Renamed package to `expobot` v1.0.0, added `electron-builder` targets for Linux (`AppImage`, `.deb`), Windows (`nsis`, `portable`), and macOS (`.dmg`), and created curved liquid-glass app icons (`assets/icon.svg`, `assets/icon.png`).
+- **Open-source docs & GitHub Actions CI/CD**: Added MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue/PR templates, cross-platform CI workflow (`.github/workflows/ci.yml`), and automated multi-OS release pipeline (`.github/workflows/release.yml`).
 
 ## v0.4.0 — Apple Liquid Glass & Google Curved UI
 - **Curved concentric geometry**: Upgraded the floating card to a `22px` outer radius, `14px` frosted inner wells, full-pill (`9999px`) follow-up prompt bar, refinement chips, action buttons, and circular `28px` header controls.

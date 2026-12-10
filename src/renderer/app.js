@@ -1,4 +1,4 @@
-/* Renderer controller for the Floating AI Explainer card.
+/* Renderer controller for the Expobot floating card.
  * Binds to window.explainer IPC bridge, or attaches a standalone preview mock
  * when opened directly in a browser for visual inspection.
  */
@@ -7,10 +7,29 @@
 
   const MIN_WINDOW_HEIGHT = 180;
   const MAX_WINDOW_HEIGHT = 560;
+  const DEFAULT_OLLAMA_URL = 'http://localhost:11434/v1';
+  const DEFAULT_OLLAMA_MODEL = 'llama3.2';
   const DEFAULT_MODELS = [
     { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
-    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' }
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon' }
   ];
+  const DEFAULT_STYLES = [
+    { id: 'concise', label: 'Concise' },
+    { id: 'detailed', label: 'Detailed' },
+    { id: 'eli5', label: 'Simple (ELI5)' },
+    { id: 'code', label: 'Code & Technical' }
+  ];
+
+  function computeIsReady(cfg) {
+    if (!cfg) return false;
+    if (typeof cfg.isReady === 'boolean') return cfg.isReady;
+    if (cfg.provider === 'ollama') {
+      return Boolean(String(cfg.ollamaBaseUrl || '').trim());
+    }
+    return Boolean(cfg.hasApiKey);
+  }
 
   // Standalone browser preview fallback when Electron preload bridge is absent.
   function ensureBridge() {
@@ -31,15 +50,29 @@
     };
 
     let mockSettings = {
+      provider: 'gemini',
       apiKeyMasked: 'AIza•••••••9f2Q',
       hasApiKey: true,
+      isReady: true,
       model: 'gemini-4-hydrogen',
       models: DEFAULT_MODELS.slice(),
+      ollamaBaseUrl: DEFAULT_OLLAMA_URL,
+      ollamaModel: DEFAULT_OLLAMA_MODEL,
+      style: 'concise',
+      styles: DEFAULT_STYLES.slice(),
+      theme: 'dark',
       shortcut: 'CommandOrControl+Shift+E',
-      isWayland: true
+      isWayland: true,
+      platform: 'linux'
     };
     let mockPinned = false;
     let streamTimer = null;
+
+    function mockIsReady() {
+      return mockSettings.provider === 'ollama'
+        ? Boolean(String(mockSettings.ollamaBaseUrl || '').trim())
+        : Boolean(mockSettings.hasApiKey);
+    }
 
     function emit(channel, payload) {
       listeners[channel].forEach(function (cb) {
@@ -85,27 +118,48 @@
 
     const mockApi = {
       async getSettings() {
-        return Object.assign({}, mockSettings, { models: mockSettings.models.slice() });
+        return Object.assign({}, mockSettings, {
+          isReady: mockIsReady(),
+          models: mockSettings.models.slice(),
+          styles: mockSettings.styles.slice()
+        });
       },
       async saveSettings(next) {
-        if (next && typeof next.apiKey === 'string' && next.apiKey.trim()) {
-          const raw = next.apiKey.trim();
-          mockSettings.hasApiKey = true;
-          mockSettings.apiKeyMasked = raw.slice(0, 4) + '•••••••' + raw.slice(-4);
+        if (next && typeof next === 'object') {
+          if (next.provider === 'gemini' || next.provider === 'ollama') {
+            mockSettings.provider = next.provider;
+          }
+          if (typeof next.apiKey === 'string' && next.apiKey.trim()) {
+            const raw = next.apiKey.trim();
+            mockSettings.hasApiKey = true;
+            mockSettings.apiKeyMasked = raw.slice(0, 4) + '•••••••' + raw.slice(-4);
+          }
+          if (next.model) mockSettings.model = next.model;
+          if (typeof next.ollamaBaseUrl === 'string' && next.ollamaBaseUrl.trim()) {
+            mockSettings.ollamaBaseUrl = next.ollamaBaseUrl.trim();
+          }
+          if (typeof next.ollamaModel === 'string' && next.ollamaModel.trim()) {
+            mockSettings.ollamaModel = next.ollamaModel.trim();
+          }
+          if (next.style) mockSettings.style = next.style;
+          if (next.theme === 'dark' || next.theme === 'light' || next.theme === 'system') {
+            mockSettings.theme = next.theme;
+          }
+          if (next.shortcut) mockSettings.shortcut = next.shortcut;
+          mockSettings.isReady = mockIsReady();
         }
-        if (next && next.model) mockSettings.model = next.model;
-        if (next && next.shortcut) mockSettings.shortcut = next.shortcut;
         return { ok: true };
       },
       async explainText(text) {
         const clean = String(text || '').trim();
+        const ready = mockIsReady();
         emit('newSelection', {
           text: clean,
           truncated: false,
           charCount: clean.length,
-          needsApiKey: !mockSettings.hasApiKey
+          needsApiKey: !ready
         });
-        if (!mockSettings.hasApiKey) return { ok: true };
+        if (!ready) return { ok: true };
         simulateStream(
           'explain',
           null,
@@ -211,10 +265,20 @@
 
     settingsView: document.getElementById('settingsView'),
     settingsForm: document.getElementById('settingsForm'),
+    providerSegmented: document.getElementById('providerSegmented'),
+    geminiFields: document.getElementById('geminiFields'),
+    ollamaFields: document.getElementById('ollamaFields'),
     apiKeyInput: document.getElementById('apiKeyInput'),
     toggleKeyBtn: document.getElementById('toggleKeyBtn'),
     apiKeyHint: document.getElementById('apiKeyHint'),
     modelSelect: document.getElementById('modelSelect'),
+    ollamaBaseUrlInput: document.getElementById('ollamaBaseUrlInput'),
+    ollamaModelInput: document.getElementById('ollamaModelInput'),
+    ollamaApiKeyInput: document.getElementById('ollamaApiKeyInput'),
+    toggleOllamaKeyBtn: document.getElementById('toggleOllamaKeyBtn'),
+    ollamaApiKeyHint: document.getElementById('ollamaApiKeyHint'),
+    styleSelect: document.getElementById('styleSelect'),
+    themeSegmented: document.getElementById('themeSegmented'),
     shortcutInput: document.getElementById('shortcutInput'),
     waylandHint: document.getElementById('waylandHint'),
     settingsStatus: document.getElementById('settingsStatus'),
@@ -233,24 +297,72 @@
     latestAssistantText: '',
     activeTurnEl: null,
     userScrolledUp: false,
+    activeThemeChoice: 'dark',
+    formProvider: 'gemini',
+    formTheme: 'dark',
     settings: {
+      provider: 'gemini',
       apiKeyMasked: '',
       hasApiKey: true,
+      isReady: true,
       model: 'gemini-4-hydrogen',
       models: DEFAULT_MODELS.slice(),
+      ollamaBaseUrl: DEFAULT_OLLAMA_URL,
+      ollamaModel: DEFAULT_OLLAMA_MODEL,
+      style: 'concise',
+      styles: DEFAULT_STYLES.slice(),
+      theme: 'dark',
       shortcut: 'CommandOrControl+Shift+E',
-      isWayland: true
+      isWayland: true,
+      platform: 'linux'
     },
     lastRequestedHeight: 0,
     resizeRaf: null,
     copyTimer: null
   };
 
+  // --- Theme management (dark | light | system) ---
+
+  const systemThemeQuery =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: light)')
+      : null;
+
+  function normalizeTheme(theme) {
+    if (theme === 'light' || theme === 'dark' || theme === 'system') {
+      return theme;
+    }
+    return 'dark';
+  }
+
+  function applyTheme(themeChoice) {
+    const choice = normalizeTheme(themeChoice);
+    state.activeThemeChoice = choice;
+    let resolved = choice;
+    if (choice === 'system') {
+      resolved = systemThemeQuery && systemThemeQuery.matches ? 'light' : 'dark';
+    }
+    document.documentElement.dataset.theme = resolved;
+  }
+
+  if (systemThemeQuery) {
+    const onSystemThemeChange = function () {
+      if (state.activeThemeChoice === 'system') {
+        applyTheme('system');
+      }
+    };
+    if (typeof systemThemeQuery.addEventListener === 'function') {
+      systemThemeQuery.addEventListener('change', onSystemThemeChange);
+    } else if (typeof systemThemeQuery.addListener === 'function') {
+      systemThemeQuery.addListener(onSystemThemeChange);
+    }
+  }
+
   // --- Helpers ---
 
   function formatSnippet(text) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!clean) return 'Explainer';
+    if (!clean) return 'Expobot';
     const quoted = clean.length > 72 ? clean.slice(0, 72).trimEnd() + '…' : clean;
     return '“' + quoted + '”';
   }
@@ -265,7 +377,7 @@
       els.snippetText.title = state.selectedText.slice(0, 300);
       els.truncatedBadge.hidden = !state.truncated;
     } else {
-      els.snippetText.textContent = 'Explainer';
+      els.snippetText.textContent = 'Expobot';
       els.snippetText.title = '';
       els.truncatedBadge.hidden = true;
     }
@@ -305,8 +417,10 @@
       btn.disabled = state.streaming;
     });
 
-    // Empty state API key shortcut link
-    els.emptyApiLink.hidden = state.settings.hasApiKey;
+    // Empty state provider setup shortcut link (only shown when provider is not ready)
+    els.emptyApiLink.hidden = Boolean(state.settings.isReady);
+    els.emptyApiLink.textContent =
+      state.settings.provider === 'ollama' ? 'Configure Ollama' : 'Add Gemini API key';
 
     els.card.dataset.view = state.view;
     els.card.dataset.state = state.selectedText || state.hasExplanation ? 'active' : 'empty';
@@ -380,6 +494,9 @@
     if (nextView === 'settings') {
       els.settingsStatus.hidden = true;
       loadSettingsIntoForm();
+    } else {
+      // Revert any unsaved theme preview when leaving settings
+      applyTheme(state.settings.theme);
     }
 
     updateHeader();
@@ -389,21 +506,72 @@
 
   // --- Settings ---
 
+  function setFormProvider(provider) {
+    const next = provider === 'ollama' ? 'ollama' : 'gemini';
+    state.formProvider = next;
+
+    const buttons = els.providerSegmented.querySelectorAll('.segmented-btn');
+    buttons.forEach(function (btn) {
+      const isSelected = btn.getAttribute('data-provider') === next;
+      btn.setAttribute('aria-checked', String(isSelected));
+    });
+
+    els.geminiFields.hidden = next !== 'gemini';
+    els.ollamaFields.hidden = next !== 'ollama';
+    scheduleResize();
+  }
+
+  function setFormTheme(theme, preview) {
+    const next = normalizeTheme(theme);
+    state.formTheme = next;
+
+    const buttons = els.themeSegmented.querySelectorAll('.segmented-btn');
+    buttons.forEach(function (btn) {
+      const isSelected = btn.getAttribute('data-theme-choice') === next;
+      btn.setAttribute('aria-checked', String(isSelected));
+    });
+
+    if (preview) {
+      applyTheme(next);
+    }
+  }
+
   async function refreshSettings() {
     try {
       const data = await bridge.getSettings();
       if (data && typeof data === 'object') {
+        const provider = data.provider === 'ollama' ? 'ollama' : 'gemini';
+        const ollamaBaseUrl = data.ollamaBaseUrl || DEFAULT_OLLAMA_URL;
+        const hasApiKey = Boolean(data.hasApiKey);
+        const isReady = computeIsReady({
+          provider: provider,
+          ollamaBaseUrl: ollamaBaseUrl,
+          hasApiKey: hasApiKey,
+          isReady: data.isReady
+        });
+
         state.settings = {
+          provider: provider,
           apiKeyMasked: data.apiKeyMasked || '',
-          hasApiKey: Boolean(data.hasApiKey),
+          hasApiKey: hasApiKey,
+          isReady: isReady,
           model: data.model || 'gemini-4-hydrogen',
           models: Array.isArray(data.models) && data.models.length ? data.models : DEFAULT_MODELS.slice(),
+          ollamaBaseUrl: ollamaBaseUrl,
+          ollamaModel: data.ollamaModel || DEFAULT_OLLAMA_MODEL,
+          style: data.style || 'concise',
+          styles: Array.isArray(data.styles) && data.styles.length ? data.styles : DEFAULT_STYLES.slice(),
+          theme: normalizeTheme(data.theme),
           shortcut: data.shortcut || 'CommandOrControl+Shift+E',
-          isWayland: data.isWayland !== false
+          isWayland: data.isWayland !== false,
+          platform: data.platform || 'linux'
         };
       }
     } catch (err) {
       console.error('Failed to load settings:', err);
+    }
+    if (state.view !== 'settings') {
+      applyTheme(state.settings.theme);
     }
     updateControls();
   }
@@ -411,7 +579,10 @@
   async function loadSettingsIntoForm() {
     await refreshSettings();
 
-    // Populate model selector
+    // Provider segmented control
+    setFormProvider(state.settings.provider);
+
+    // Populate Gemini model selector
     els.modelSelect.innerHTML = '';
     state.settings.models.forEach(function (m) {
       const opt = document.createElement('option');
@@ -423,7 +594,22 @@
       els.modelSelect.appendChild(opt);
     });
 
-    // API key input: leave value blank if already saved, show masked placeholder
+    // Populate Explainer Style selector
+    els.styleSelect.innerHTML = '';
+    state.settings.styles.forEach(function (s) {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.label || s.id;
+      if (s.id === state.settings.style) {
+        opt.selected = true;
+      }
+      els.styleSelect.appendChild(opt);
+    });
+
+    // Appearance segmented control
+    setFormTheme(state.settings.theme, true);
+
+    // Gemini API key input: leave value blank if already saved, show masked placeholder
     els.apiKeyInput.value = '';
     els.apiKeyInput.type = 'password';
     els.toggleKeyBtn.textContent = 'Show';
@@ -439,6 +625,18 @@
       els.apiKeyInput.placeholder = 'Paste your Gemini API key';
       els.apiKeyHint.textContent = 'Stored locally on this machine.';
     }
+
+    // Ollama / OpenAI-compatible inputs
+    els.ollamaBaseUrlInput.value = state.settings.ollamaBaseUrl || DEFAULT_OLLAMA_URL;
+    els.ollamaModelInput.value = state.settings.ollamaModel || DEFAULT_OLLAMA_MODEL;
+    els.ollamaApiKeyInput.value = '';
+    els.ollamaApiKeyInput.type = 'password';
+    els.toggleOllamaKeyBtn.textContent = 'Show';
+    els.toggleOllamaKeyBtn.setAttribute('aria-pressed', 'false');
+    els.ollamaApiKeyInput.placeholder = state.settings.apiKeyMasked
+      ? state.settings.apiKeyMasked + ' (optional)'
+      : 'Optional for OpenRouter, Groq, or custom endpoints';
+    els.ollamaApiKeyHint.textContent = 'No API key needed for local Ollama.';
 
     els.shortcutInput.value = state.settings.shortcut || 'CommandOrControl+Shift+E';
     els.waylandHint.hidden = !state.settings.isWayland;
@@ -632,8 +830,8 @@
       renderAssistantTurn(state.activeTurnEl, state.latestAssistantText, false);
     }
 
-    const msg = data.message || 'Could not reach Gemini.';
-    const looksLikeAuth = /api.?key|auth|401|403|permission|unauthenticated/i.test(msg);
+    const msg = data.message || 'Could not reach AI provider.';
+    const looksLikeAuth = /api.?key|auth|401|403|permission|unauthenticated|ollama|econnrefused|base url/i.test(msg);
     showError(msg, looksLikeAuth);
     updateControls();
     scrollToBottomIfFollowing();
@@ -753,12 +951,35 @@
   });
 
   // Settings view handlers
-  els.toggleKeyBtn.addEventListener('click', function () {
-    const showing = els.apiKeyInput.type === 'text';
-    els.apiKeyInput.type = showing ? 'password' : 'text';
-    els.toggleKeyBtn.textContent = showing ? 'Show' : 'Hide';
-    els.toggleKeyBtn.setAttribute('aria-pressed', String(!showing));
+  els.providerSegmented.addEventListener('click', function (e) {
+    const btn = e.target.closest('.segmented-btn');
+    if (!btn) return;
+    const provider = btn.getAttribute('data-provider');
+    if (provider) {
+      setFormProvider(provider);
+    }
   });
+
+  els.themeSegmented.addEventListener('click', function (e) {
+    const btn = e.target.closest('.segmented-btn');
+    if (!btn) return;
+    const choice = btn.getAttribute('data-theme-choice');
+    if (choice) {
+      setFormTheme(choice, true);
+    }
+  });
+
+  function bindKeyToggle(inputEl, btnEl) {
+    btnEl.addEventListener('click', function () {
+      const showing = inputEl.type === 'text';
+      inputEl.type = showing ? 'password' : 'text';
+      btnEl.textContent = showing ? 'Show' : 'Hide';
+      btnEl.setAttribute('aria-pressed', String(!showing));
+    });
+  }
+
+  bindKeyToggle(els.apiKeyInput, els.toggleKeyBtn);
+  bindKeyToggle(els.ollamaApiKeyInput, els.toggleOllamaKeyBtn);
 
   els.cancelSettingsBtn.addEventListener('click', function () {
     setView('main');
@@ -771,10 +992,19 @@
     els.settingsStatus.classList.remove('is-error');
 
     const payload = {
+      provider: state.formProvider,
       model: els.modelSelect.value,
+      ollamaBaseUrl: els.ollamaBaseUrlInput.value.trim() || DEFAULT_OLLAMA_URL,
+      ollamaModel: els.ollamaModelInput.value.trim() || DEFAULT_OLLAMA_MODEL,
+      style: els.styleSelect.value || 'concise',
+      theme: state.formTheme,
       shortcut: els.shortcutInput.value.trim() || 'CommandOrControl+Shift+E'
     };
-    const rawKey = els.apiKeyInput.value.trim();
+    const rawKey = (
+      state.formProvider === 'ollama'
+        ? els.ollamaApiKeyInput.value
+        : els.apiKeyInput.value
+    ).trim();
     if (rawKey) {
       payload.apiKey = rawKey;
     }
@@ -783,14 +1013,16 @@
       const res = await bridge.saveSettings(payload);
       if (res && res.ok) {
         await refreshSettings();
+        applyTheme(state.settings.theme);
         els.settingsStatus.textContent = 'Settings saved.';
         els.settingsStatus.hidden = false;
         els.apiKeyInput.value = '';
+        els.ollamaApiKeyInput.value = '';
         setTimeout(function () {
           if (state.view === 'settings') {
             setView('main');
-            // If user had a pending selection blocked by missing API key, re-explain it now
-            if (state.selectedText && !state.hasExplanation && state.settings.hasApiKey) {
+            // If user had a pending selection blocked by unconfigured provider, re-explain it now
+            if (state.selectedText && !state.hasExplanation && state.settings.isReady) {
               bridge.explainText(state.selectedText);
             }
           }
@@ -823,6 +1055,7 @@
   });
 
   // Initial boot
+  applyTheme(state.settings.theme);
   updateHeader();
   updateControls();
   refreshSettings();

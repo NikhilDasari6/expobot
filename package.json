@@ -1,16 +1,67 @@
 {
-  "name": "ai-text-explainer",
+  "name": "expobot",
   "version": "1.0.0",
-  "description": "Lightweight desktop overlay for instant AI explanations of selected text",
+  "description": "Floating curved liquid-glass AI text explainer powered by Electron, Gemini, and local Ollama",
   "main": "src/main/index.js",
+  "license": "MIT",
+  "author": "Nikhil Dasari",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NikhilDasari6/expobot.git"
+  },
+  "homepage": "https://github.com/NikhilDasari6/expobot#readme",
+  "bugs": {
+    "url": "https://github.com/NikhilDasari6/expobot/issues"
+  },
   "scripts": {
     "start": "electron .",
-    "start:wayland": "electron . --enable-features=UseOzonePlatform --ozone-platform=wayland"
+    "start:wayland": "electron . --enable-features=UseOzonePlatform --ozone-platform=wayland",
+    "test": "node --test tests/*.test.js",
+    "lint:syntax": "node --check src/main/index.js src/main/preload.js src/main/config.js src/main/platform.js src/main/gemini.js src/renderer/app.js src/renderer/markdown.js",
+    "build:linux": "electron-builder --linux",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac"
   },
   "dependencies": {
     "@google/genai": "^3.8.0"
   },
   "devDependencies": {
-    "electron": "^35.0.0"
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "dev.expobot.app",
+    "productName": "Expobot",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "bin/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Utility"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.utilities"
+    }
   }
 }

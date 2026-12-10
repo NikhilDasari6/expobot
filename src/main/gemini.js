@@ -1,7 +1,11 @@
 'use strict';
 
+const DEFAULT_PROVIDER = 'gemini';
 const DEFAULT_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
+const DEFAULT_OLLAMA_MODEL = 'llama3.2';
+const DEFAULT_STYLE = 'concise';
 const MAX_INPUT_CHARS = 4000;
 
 const AVAILABLE_MODELS = [
@@ -11,14 +15,72 @@ const AVAILABLE_MODELS = [
   { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
 ];
 
-const SYSTEM_INSTRUCTION = [
-  'You are a concise, direct floating text explainer.',
-  'Explain the highlighted text in plain language in 2-4 short sentences.',
-  'Lead immediately with the core meaning—no preamble, greetings, or filler.',
-  'Use minimal markdown only where helpful (inline `code`, **bold** for key terms, or a brief bullet list when appropriate).',
-  'For code, jargon, acronyms, or errors, clarify what it means or does in practical terms.',
-  'For follow-up questions or refinements (such as "Simpler", "Example", or "Key point"), stay brief and answer directly.',
-].join(' ');
+const EXPLAINER_STYLES = [
+  { id: 'concise', label: 'Concise' },
+  { id: 'detailed', label: 'Detailed' },
+  { id: 'eli5', label: 'Simple (ELI5)' },
+  { id: 'code', label: 'Code & Technical' },
+];
+
+const VALID_STYLE_IDS = new Set(EXPLAINER_STYLES.map((s) => s.id));
+
+const STYLE_INSTRUCTIONS = {
+  concise: [
+    'You are a concise, direct floating text explainer.',
+    'Explain the highlighted text in plain language in 2-4 short sentences.',
+    'Lead immediately with the core meaning—no preamble, greetings, or filler.',
+    'Use minimal markdown only where helpful (inline `code`, **bold** for key terms, or a brief bullet list when appropriate).',
+    'For code, jargon, acronyms, or errors, clarify what it means or does in practical terms.',
+    'For follow-up questions or refinements (such as "Simpler", "Example", or "Key point"), stay brief and answer directly.',
+  ].join(' '),
+
+  detailed: [
+    'You are a thorough, structured floating text explainer.',
+    'Provide a clear, deeper breakdown of the highlighted text covering the core meaning, important context, and practical implications.',
+    'Lead immediately without preamble or greetings.',
+    'Organize your response with brief **bold** key points or concise bullet lists so it remains easy to scan.',
+    'Include a concrete example when it clarifies the concept.',
+    'For follow-up questions, give a well-structured, comprehensive answer.',
+  ].join(' '),
+
+  eli5: [
+    'You are a friendly, plain-language floating text explainer.',
+    'Explain the highlighted text as if to someone completely new to the subject, using simple everyday words and a relatable analogy.',
+    'Avoid unnecessary jargon—if a technical term is essential, translate it immediately into everyday language.',
+    'Lead immediately with the simple explanation—no preamble or filler.',
+    'Keep follow-up answers equally approachable and intuitive.',
+  ].join(' '),
+
+  code: [
+    'You are a practical technical and code explainer.',
+    'Break down the highlighted text with precision: explain syntax, runtime behavior, data flow, types or parameters, and notable edge cases or gotchas.',
+    'Lead immediately without preamble or filler.',
+    'Use inline `code`, short fenced code blocks, and crisp bullet points where helpful.',
+    'If the text is an error or stack trace, state the likely root cause and the most direct fix.',
+    'For follow-up questions, stay technically accurate and practical.',
+  ].join(' '),
+};
+
+function normalizeStyle(style) {
+  if (typeof style === 'string') {
+    const trimmed = style.trim().toLowerCase();
+    if (VALID_STYLE_IDS.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  return DEFAULT_STYLE;
+}
+
+function normalizeProvider(provider) {
+  if (typeof provider === 'string' && provider.trim().toLowerCase() === 'ollama') {
+    return 'ollama';
+  }
+  return DEFAULT_PROVIDER;
+}
+
+function buildSystemInstruction(style) {
+  return STYLE_INSTRUCTIONS[normalizeStyle(style)];
+}
 
 let cachedGoogleGenAI = null;
 
@@ -92,6 +154,16 @@ function isAbortError(err) {
   );
 }
 
+function isLocalhostUrl(urlStr) {
+  try {
+    const parsed = new URL(urlStr);
+    const host = parsed.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch (_) {
+    return /localhost|127\.0\.0\.1|::1/i.test(String(urlStr || ''));
+  }
+}
+
 function formatErrorMessage(err) {
   if (!err) return 'Failed to get a response from Gemini.';
   if (err.code === 'MISSING_API_KEY') return err.message;
@@ -111,20 +183,77 @@ function formatErrorMessage(err) {
   return raw || 'Failed to get a response from Gemini.';
 }
 
+function formatOllamaErrorMessage(err, baseUrl, model) {
+  if (!err) return 'Failed to get a response from the local Ollama endpoint.';
+
+  const status = err.status || err.statusCode;
+  const causeCode = (err.cause && err.cause.code) || '';
+  const errCode = err.code || '';
+  const raw = typeof err.message === 'string' ? err.message : String(err);
+  const causeMsg = (err.cause && typeof err.cause.message === 'string') ? err.cause.message : '';
+  const combined = `${errCode} ${causeCode} ${raw} ${causeMsg}`;
+
+  if (
+    /ECONNREFUSED/i.test(combined) ||
+    (/fetch failed/i.test(combined) && isLocalhostUrl(baseUrl))
+  ) {
+    if (isLocalhostUrl(baseUrl)) {
+      return `Could not connect to Ollama at ${baseUrl}. Make sure Ollama is running (start it with \`ollama serve\`).`;
+    }
+    return `Connection refused by ${baseUrl}. Check that the server is running and reachable.`;
+  }
+
+  if (status === 404 || /model .* not found|not found/i.test(raw)) {
+    return `Model "${model}" was not found at ${baseUrl}. Pull it with \`ollama pull ${model}\` or pick another model in Settings.`;
+  }
+  if (status === 401 || status === 403) {
+    return 'Authentication failed for the OpenAI-compatible endpoint. Check your API key in Settings.';
+  }
+  if (status === 429) {
+    return 'Rate limit reached on the endpoint. Wait a moment and try again.';
+  }
+  if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|fetch failed|network/i.test(combined)) {
+    return `Could not reach ${baseUrl}. Check the base URL and network connection.`;
+  }
+  return raw || 'Failed to get a response from the local Ollama endpoint.';
+}
+
 class GeminiExplainer {
-  constructor({ apiKey = '', model = DEFAULT_MODEL } = {}) {
+  constructor({
+    provider = DEFAULT_PROVIDER,
+    apiKey = '',
+    model = DEFAULT_MODEL,
+    ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+    ollamaModel = DEFAULT_OLLAMA_MODEL,
+    style = DEFAULT_STYLE,
+    geminiBaseUrl = '',
+  } = {}) {
+    this.provider = normalizeProvider(provider);
     this.apiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
     this.model = (typeof model === 'string' && model.trim()) ? model.trim() : DEFAULT_MODEL;
+    this.ollamaBaseUrl = (typeof ollamaBaseUrl === 'string' && ollamaBaseUrl.trim())
+      ? ollamaBaseUrl.trim()
+      : DEFAULT_OLLAMA_BASE_URL;
+    this.ollamaModel = (typeof ollamaModel === 'string' && ollamaModel.trim())
+      ? ollamaModel.trim()
+      : DEFAULT_OLLAMA_MODEL;
+    this.style = normalizeStyle(style);
+    this.geminiBaseUrl = typeof geminiBaseUrl === 'string' ? geminiBaseUrl.trim() : '';
+
     this.client = null;
     this.previousInteractionId = null;
     this.lastSelectedText = '';
     this.lastExplanation = '';
+    this.messages = [];
     this._abortController = null;
     this._activeStream = null;
     this._generation = 0;
   }
 
-  updateConfig({ apiKey, model } = {}) {
+  updateConfig({ provider, apiKey, model, ollamaBaseUrl, ollamaModel, style, geminiBaseUrl } = {}) {
+    if (provider !== undefined) {
+      this.provider = normalizeProvider(provider);
+    }
     if (apiKey !== undefined) {
       const nextKey = typeof apiKey === 'string' ? apiKey.trim() : '';
       if (nextKey !== this.apiKey) {
@@ -134,6 +263,22 @@ class GeminiExplainer {
     }
     if (model !== undefined && typeof model === 'string' && model.trim()) {
       this.model = model.trim();
+    }
+    if (ollamaBaseUrl !== undefined && typeof ollamaBaseUrl === 'string' && ollamaBaseUrl.trim()) {
+      this.ollamaBaseUrl = ollamaBaseUrl.trim();
+    }
+    if (ollamaModel !== undefined && typeof ollamaModel === 'string' && ollamaModel.trim()) {
+      this.ollamaModel = ollamaModel.trim();
+    }
+    if (style !== undefined) {
+      this.style = normalizeStyle(style);
+    }
+    if (geminiBaseUrl !== undefined) {
+      const nextBase = typeof geminiBaseUrl === 'string' ? geminiBaseUrl.trim() : '';
+      if (nextBase !== this.geminiBaseUrl) {
+        this.geminiBaseUrl = nextBase;
+        this.client = null;
+      }
     }
   }
 
@@ -155,6 +300,8 @@ class GeminiExplainer {
       try {
         if (stream.controller && typeof stream.controller.abort === 'function') {
           stream.controller.abort();
+        } else if (typeof stream.cancel === 'function') {
+          Promise.resolve(stream.cancel()).catch(() => {});
         } else if (typeof stream.return === 'function') {
           Promise.resolve(stream.return()).catch(() => {});
         }
@@ -169,6 +316,7 @@ class GeminiExplainer {
     this.previousInteractionId = null;
     this.lastSelectedText = '';
     this.lastExplanation = '';
+    this.messages = [];
   }
 
   async _getClient() {
@@ -181,9 +329,13 @@ class GeminiExplainer {
 
     if (!this.client) {
       const GoogleGenAI = await getGenAI();
+      const httpOptions = { fetch: safeFetch };
+      if (this.geminiBaseUrl) {
+        httpOptions.baseUrl = this.geminiBaseUrl;
+      }
       this.client = new GoogleGenAI({
         apiKey: effectiveKey,
-        httpOptions: { fetch: safeFetch },
+        httpOptions,
       });
     }
     return this.client;
@@ -288,10 +440,195 @@ class GeminiExplainer {
     }
   }
 
+  async _runOllamaStream(requestMessages, callbacks = {}, { isInitial = false } = {}) {
+    const { onChunk, onDone, onError } = callbacks || {};
+
+    this.abort();
+    const gen = this._generation;
+    const controller = new AbortController();
+    this._abortController = controller;
+
+    const isStale = () => gen !== this._generation || controller.signal.aborted;
+    const baseUrl = this.ollamaBaseUrl.replace(/\/+$/, '');
+    const endpoint = `${baseUrl}/chat/completions`;
+
+    let fullText = '';
+
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      };
+      if (this.apiKey) {
+        headers.Authorization = `Bearer ${this.apiKey}`;
+      }
+
+      const response = await safeFetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: this.ollamaModel,
+          messages: requestMessages,
+          stream: true,
+        }),
+        signal: controller.signal,
+      });
+
+      if (isStale()) return '';
+
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const errText = await response.text();
+          if (errText) {
+            try {
+              const parsedErr = JSON.parse(errText);
+              detail =
+                (parsedErr && parsedErr.error && parsedErr.error.message) ||
+                (parsedErr && parsedErr.message) ||
+                errText;
+            } catch (_) {
+              detail = errText;
+            }
+          }
+        } catch (_) {
+          // Ignore body read error.
+        }
+        const httpErr = new Error(detail);
+        httpErr.status = response.status;
+        throw httpErr;
+      }
+
+      const contentType = (response.headers && typeof response.headers.get === 'function')
+        ? (response.headers.get('content-type') || '')
+        : '';
+
+      // Graceful fallback if an OpenAI-compatible server returns a single JSON payload instead of SSE.
+      if (contentType.includes('application/json')) {
+        const json = await response.json();
+        if (isStale()) return '';
+        const content =
+          json &&
+          json.choices &&
+          json.choices[0] &&
+          json.choices[0].message &&
+          typeof json.choices[0].message.content === 'string'
+            ? json.choices[0].message.content
+            : '';
+        if (content) {
+          fullText = content;
+          if (typeof onChunk === 'function') {
+            onChunk(content, fullText);
+          }
+        }
+      } else if (response.body && typeof response.body.getReader === 'function') {
+        const reader = response.body.getReader();
+        this._activeStream = reader;
+
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let doneSignal = false;
+
+        const processLine = (rawLine) => {
+          const line = rawLine.replace(/\r$/, '').trim();
+          if (!line || line.startsWith(':')) return;
+          if (!line.startsWith('data:')) return;
+
+          const payload = line.slice(5).trim();
+          if (!payload) return;
+          if (payload === '[DONE]') {
+            doneSignal = true;
+            return;
+          }
+
+          let parsed;
+          try {
+            parsed = JSON.parse(payload);
+          } catch (_) {
+            return;
+          }
+
+          if (parsed && parsed.error) {
+            const msg = parsed.error.message || String(parsed.error);
+            throw new Error(msg);
+          }
+
+          const choice = parsed && parsed.choices && parsed.choices[0];
+          const delta = choice && choice.delta && choice.delta.content;
+          if (typeof delta === 'string' && delta.length > 0) {
+            fullText += delta;
+            if (typeof onChunk === 'function') {
+              onChunk(delta, fullText);
+            }
+          }
+        };
+
+        while (!doneSignal) {
+          if (isStale()) break;
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (isStale()) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (isStale() || doneSignal) break;
+            processLine(line);
+          }
+        }
+
+        // Flush remaining decoder bytes and trailing buffered line.
+        if (!isStale() && !doneSignal) {
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            for (const line of buffer.split('\n')) {
+              if (isStale() || doneSignal) break;
+              processLine(line);
+            }
+          }
+        }
+      }
+
+      if (isStale()) return fullText;
+
+      this.messages = [
+        ...requestMessages,
+        { role: 'assistant', content: fullText },
+      ];
+      if (isInitial) {
+        this.lastExplanation = fullText;
+      }
+
+      if (typeof onDone === 'function') {
+        onDone(fullText);
+      }
+      return fullText;
+    } catch (err) {
+      if (isStale() || isAbortError(err)) {
+        return '';
+      }
+      console.error('[ollama] Request error:', err);
+      if (typeof onError === 'function') {
+        onError(formatOllamaErrorMessage(err, baseUrl, this.ollamaModel));
+      }
+      return '';
+    } finally {
+      if (this._abortController === controller) {
+        this._abortController = null;
+      }
+      if (gen === this._generation) {
+        this._activeStream = null;
+      }
+    }
+  }
+
   async startExplanation(selectedText, callbacks = {}) {
     this.abort();
     this.previousInteractionId = null;
     this.lastExplanation = '';
+    this.messages = [];
 
     const { text, truncated } = sanitizeAndTruncate(selectedText);
     this.lastSelectedText = text;
@@ -307,11 +644,21 @@ class GeminiExplainer {
       ? `Explain this highlighted text (truncated to the first ${MAX_INPUT_CHARS} characters):\n\n${text}`
       : `Explain this highlighted text:\n\n${text}`;
 
+    const systemInstruction = buildSystemInstruction(this.style);
+
+    if (this.provider === 'ollama') {
+      const initialMessages = [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: input },
+      ];
+      return this._runOllamaStream(initialMessages, callbacks, { isInitial: true });
+    }
+
     return this._runStream(
       {
         model: this.model,
         input,
-        system_instruction: SYSTEM_INSTRUCTION,
+        system_instruction: systemInstruction,
         stream: true,
         store: true,
       },
@@ -331,9 +678,41 @@ class GeminiExplainer {
       return '';
     }
 
+    const systemInstruction = buildSystemInstruction(this.style);
+
+    if (this.provider === 'ollama') {
+      let nextMessages;
+      if (this.messages.length > 0) {
+        nextMessages = this.messages.map((m) => ({ ...m }));
+        if (nextMessages[0] && nextMessages[0].role === 'system') {
+          nextMessages[0] = { role: 'system', content: systemInstruction };
+        } else {
+          nextMessages.unshift({ role: 'system', content: systemInstruction });
+        }
+        nextMessages.push({ role: 'user', content: cleanedPrompt });
+      } else if (this.lastSelectedText) {
+        const parts = [`Original highlighted text:\n${this.lastSelectedText}`];
+        if (this.lastExplanation) {
+          parts.push(`Previous explanation:\n${this.lastExplanation}`);
+        }
+        parts.push(`Follow-up request:\n${cleanedPrompt}`);
+        nextMessages = [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: parts.join('\n\n') },
+        ];
+      } else {
+        nextMessages = [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: cleanedPrompt },
+        ];
+      }
+
+      return this._runOllamaStream(nextMessages, callbacks, { isInitial: false });
+    }
+
     const params = {
       model: this.model,
-      system_instruction: SYSTEM_INSTRUCTION,
+      system_instruction: systemInstruction,
       stream: true,
       store: true,
     };
@@ -359,4 +738,7 @@ class GeminiExplainer {
 module.exports = {
   GeminiExplainer,
   AVAILABLE_MODELS,
+  EXPLAINER_STYLES,
+  safeFetch,
+  buildSystemInstruction,
 };

@@ -19,19 +19,24 @@ const {
   loadConfig,
   saveConfig,
   getEffectiveApiKey,
+  isProviderReady,
   maskApiKey,
 } = require('./config');
 const { createPlatformAdapter } = require('./platform');
-const { GeminiExplainer, AVAILABLE_MODELS } = require('./gemini');
+const { GeminiExplainer, AVAILABLE_MODELS, EXPLAINER_STYLES } = require('./gemini');
 
 // Avoid Nouveau VA-API errors and GPU compositing stalls on Linux transparent overlays
 if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('disable-features', 'VaapiVideoDecoder,VaapiVideoEncoder,VaapiVideoDecodeLinuxGL');
+  app.commandLine.appendSwitch(
+    'disable-features',
+    'VaapiVideoDecoder,VaapiVideoEncoder,VaapiVideoDecodeLinuxGL'
+  );
   if (!process.argv.includes('--enable-gpu')) {
     app.disableHardwareAcceleration();
   }
 }
 
+const APP_ICON_PATH = path.join(__dirname, '../../assets/icon.png');
 const SOCKET_PATH = '/tmp/ai-explainer.sock';
 const WINDOW_WIDTH = 380;
 const INITIAL_WINDOW_HEIGHT = 260;
@@ -39,6 +44,13 @@ const MIN_WINDOW_HEIGHT = 180;
 const MAX_WINDOW_HEIGHT = 560;
 const MAX_SELECTION_CHARS = 4000;
 const BLUR_GRACE_MS = 450;
+
+const DEFAULT_STYLES = [
+  { id: 'concise', label: 'Concise' },
+  { id: 'detailed', label: 'Detailed' },
+  { id: 'eli5', label: 'Simple (ELI5)' },
+  { id: 'code', label: 'Code & Technical' },
+];
 
 let mainWindow = null;
 let windowReadyPromise = null;
@@ -53,7 +65,29 @@ let isQuitting = false;
 let lastShownAt = 0;
 let activeStreamId = 0;
 
+function getExplainerConfig(cfg) {
+  return {
+    provider: cfg.provider,
+    apiKey: getEffectiveApiKey(cfg),
+    model: cfg.model,
+    ollamaBaseUrl: cfg.ollamaBaseUrl,
+    ollamaModel: cfg.ollamaModel,
+    style: cfg.style,
+  };
+}
+
 function createTrayIcon() {
+  if (fs.existsSync(APP_ICON_PATH)) {
+    try {
+      const img = nativeImage.createFromPath(APP_ICON_PATH);
+      if (img && !img.isEmpty()) {
+        return img.resize({ width: 16, height: 16 });
+      }
+    } catch (_) {
+      // Fall back to procedural bitmap icon below.
+    }
+  }
+
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
   const cx = (size - 1) / 2;
@@ -74,16 +108,16 @@ function createTrayIcon() {
           (Math.abs(dx) <= 1.6 && Math.abs(dy) <= 1.6);
 
         if (isSparkle) {
-          // White (BGRA)
+          // Cool azure (#5AA9FF in BGRA)
           buf[idx] = 255;
-          buf[idx + 1] = 255;
-          buf[idx + 2] = 255;
+          buf[idx + 1] = 169;
+          buf[idx + 2] = 90;
           buf[idx + 3] = 255;
         } else {
-          // Indigo/violet badge (#6C5CE7 in BGRA)
-          buf[idx] = 231;
-          buf[idx + 1] = 92;
-          buf[idx + 2] = 108;
+          // Deep slate (#13161D in BGRA)
+          buf[idx] = 29;
+          buf[idx + 1] = 22;
+          buf[idx + 2] = 19;
           buf[idx + 3] = 255;
         }
       } else {
@@ -106,7 +140,7 @@ function sendToRenderer(channel, payload) {
 }
 
 function createOverlayWindow() {
-  const win = new BrowserWindow({
+  const windowOptions = {
     width: WINDOW_WIDTH,
     height: INITIAL_WINDOW_HEIGHT,
     minWidth: WINDOW_WIDTH,
@@ -127,7 +161,13 @@ function createOverlayWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
-  });
+  };
+
+  if (fs.existsSync(APP_ICON_PATH)) {
+    windowOptions.icon = APP_ICON_PATH;
+  }
+
+  const win = new BrowserWindow(windowOptions);
 
   platform.configureOverlayWindow(win);
 
@@ -265,7 +305,7 @@ function makeStreamCallbacks(streamId) {
           ? err
           : err && typeof err.message === 'string'
             ? err.message
-            : 'An unexpected error occurred while contacting Gemini.';
+            : 'An unexpected error occurred while contacting the AI provider.';
       const payload = { message };
       if (err && typeof err === 'object' && err.code) {
         payload.code = String(err.code);
@@ -275,13 +315,23 @@ function makeStreamCallbacks(streamId) {
   };
 }
 
-function startExplanationFlow(text) {
-  const apiKey = getEffectiveApiKey(currentConfig);
-  if (!apiKey) {
+function emitMissingConfigError() {
+  if (currentConfig && currentConfig.provider === 'ollama') {
     sendToRenderer('explainer:stream-error', {
-      message: 'Gemini API key is not set. Open Settings to configure it.',
-      code: 'MISSING_API_KEY',
+      message: 'Ollama base URL is not configured. Open Settings to configure it.',
+      code: 'MISSING_CONFIG',
     });
+    return;
+  }
+  sendToRenderer('explainer:stream-error', {
+    message: 'Gemini API key is not set. Open Settings to configure it.',
+    code: 'MISSING_API_KEY',
+  });
+}
+
+function startExplanationFlow(text) {
+  if (!isProviderReady(currentConfig)) {
+    emitMissingConfigError();
     return false;
   }
 
@@ -311,12 +361,8 @@ function startExplanationFlow(text) {
 }
 
 function startFollowUpFlow(prompt) {
-  const apiKey = getEffectiveApiKey(currentConfig);
-  if (!apiKey) {
-    sendToRenderer('explainer:stream-error', {
-      message: 'Gemini API key is not set. Open Settings to configure it.',
-      code: 'MISSING_API_KEY',
-    });
+  if (!isProviderReady(currentConfig)) {
+    emitMissingConfigError();
     return false;
   }
 
@@ -350,7 +396,7 @@ async function triggerExplainSelection() {
   const charCount = rawText.length;
   const truncated = charCount > MAX_SELECTION_CHARS;
   const text = truncated ? rawText.slice(0, MAX_SELECTION_CHARS) : rawText;
-  const hasApiKey = Boolean(getEffectiveApiKey(currentConfig));
+  const ready = isProviderReady(currentConfig);
 
   await showOverlay();
 
@@ -358,10 +404,10 @@ async function triggerExplainSelection() {
     text,
     truncated,
     charCount,
-    needsApiKey: !hasApiKey,
+    needsApiKey: !ready,
   });
 
-  if (text && hasApiKey) {
+  if (text && ready) {
     startExplanationFlow(text);
   }
 }
@@ -406,9 +452,9 @@ function registerTriggerShortcut(accelerator) {
 function setupTray() {
   try {
     tray = new Tray(createTrayIcon());
-    tray.setToolTip('AI Text Explainer');
+    tray.setToolTip('Expobot');
   } catch (err) {
-    console.warn('[ai-explainer] Tray unavailable:', err.message);
+    console.warn('[expobot] Tray unavailable:', err.message);
     return;
   }
 
@@ -460,6 +506,9 @@ function setupTray() {
 }
 
 function cleanupSocketFile() {
+  if (process.platform === 'win32') {
+    return;
+  }
   try {
     if (fs.existsSync(SOCKET_PATH)) {
       fs.unlinkSync(SOCKET_PATH);
@@ -470,6 +519,10 @@ function cleanupSocketFile() {
 }
 
 function startSocketServer() {
+  if (process.platform === 'win32') {
+    return;
+  }
+
   cleanupSocketFile();
 
   socketServer = net.createServer((socket) => {
@@ -533,13 +586,25 @@ function startSocketServer() {
 function registerIpcHandlers() {
   ipcMain.handle('explainer:get-settings', () => {
     const effectiveKey = getEffectiveApiKey(currentConfig);
+    const ready = isProviderReady(currentConfig);
     return {
+      provider: currentConfig.provider,
       apiKeyMasked: maskApiKey(effectiveKey),
       hasApiKey: Boolean(effectiveKey),
+      isReady: ready,
       model: currentConfig.model,
       models: Array.isArray(AVAILABLE_MODELS) ? AVAILABLE_MODELS : [currentConfig.model],
+      ollamaBaseUrl: currentConfig.ollamaBaseUrl,
+      ollamaModel: currentConfig.ollamaModel,
+      style: currentConfig.style,
+      styles:
+        Array.isArray(EXPLAINER_STYLES) && EXPLAINER_STYLES.length > 0
+          ? EXPLAINER_STYLES
+          : DEFAULT_STYLES,
+      theme: currentConfig.theme,
       shortcut: currentConfig.shortcut,
       isWayland: Boolean(platform && platform.isWayland),
+      platform: process.platform,
     };
   });
 
@@ -556,10 +621,7 @@ function registerIpcHandlers() {
       }
 
       if (gemini) {
-        gemini.updateConfig({
-          apiKey: getEffectiveApiKey(currentConfig),
-          model: currentConfig.model,
-        });
+        gemini.updateConfig(getExplainerConfig(currentConfig));
       }
 
       return { ok: true };
@@ -584,16 +646,16 @@ function registerIpcHandlers() {
     }
     const truncated = raw.length > MAX_SELECTION_CHARS;
     const clipped = truncated ? raw.slice(0, MAX_SELECTION_CHARS) : raw;
-    const hasApiKey = Boolean(getEffectiveApiKey(currentConfig));
+    const ready = isProviderReady(currentConfig);
 
     sendToRenderer('explainer:new-selection', {
       text: clipped,
       truncated,
       charCount: raw.length,
-      needsApiKey: !hasApiKey,
+      needsApiKey: !ready,
     });
 
-    if (!hasApiKey) {
+    if (!ready) {
       return { ok: false };
     }
 
@@ -669,13 +731,10 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady()
     .then(async () => {
-      console.log('[ai-explainer] Starting...');
+      console.log('[expobot] Starting...');
       platform = createPlatformAdapter();
       currentConfig = loadConfig();
-      gemini = new GeminiExplainer({
-        apiKey: getEffectiveApiKey(currentConfig),
-        model: currentConfig.model,
-      });
+      gemini = new GeminiExplainer(getExplainerConfig(currentConfig));
 
       createOverlayWindow();
       setupTray();
@@ -684,16 +743,18 @@ if (!gotSingleInstanceLock) {
       startSocketServer();
 
       const startHidden = process.argv.includes('--hidden');
-      console.log('[ai-explainer] Ready!');
-      console.log(`[ai-explainer] Socket: ${SOCKET_PATH}`);
-      console.log('[ai-explainer] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
+      console.log('[expobot] Ready!');
+      if (process.platform !== 'win32') {
+        console.log(`[expobot] Socket: ${SOCKET_PATH}`);
+        console.log('[expobot] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
+      }
 
       if (!startHidden) {
-        await showOverlay({ openSettings: !getEffectiveApiKey(currentConfig) });
+        await showOverlay({ openSettings: !isProviderReady(currentConfig) });
       }
     })
     .catch((err) => {
-      console.error('[ai-explainer] Startup failed:', err);
+      console.error('[expobot] Startup failed:', err);
     });
 
   app.on('window-all-closed', (event) => {
