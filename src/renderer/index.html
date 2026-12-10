@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:;" />
+  <title>Explainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="window-frame">
+    <main class="card" id="card" role="dialog" aria-label="AI Explainer" data-view="main" data-state="empty">
+      <!-- Draggable compact header -->
+      <header class="card-header" id="cardHeader">
+        <div class="header-context" id="headerContext">
+          <span class="quote-rule" aria-hidden="true"></span>
+          <span class="snippet-text" id="snippetText" title="">Explainer</span>
+          <span class="truncated-badge" id="truncatedBadge" hidden title="Input was truncated to fit context limit">trimmed</span>
+        </div>
+
+        <div class="header-actions" role="toolbar" aria-label="Card actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="pinBtn"
+            aria-label="Pin window"
+            aria-pressed="false"
+            title="Pin window on top"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M9.8 2.2L13.8 6.2L12.6 7.4L11.7 6.8L8.6 9.9L9.1 11.9L8 13L5.4 10.4L2.4 13.4L2.6 13.6L5.6 10.6L3 8L4.1 6.9L6.1 7.4L9.2 4.3L8.6 3.4L9.8 2.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="copyBtn"
+            aria-label="Copy explanation"
+            title="Copy explanation"
+            disabled
+          >
+            <svg class="icon-copy" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.35" />
+              <path d="M10.5 5.5V3.75C10.5 3.06 9.94 2.5 9.25 2.5H3.75C3.06 2.5 2.5 3.06 2.5 3.75V9.25C2.5 9.94 3.06 10.5 3.75 10.5H5.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+            <svg class="icon-check" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 8.5L6.5 11.5L12.5 4.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="settingsBtn"
+            aria-label="Settings"
+            aria-pressed="false"
+            title="Settings"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.35" />
+              <path d="M8 2.2V3.5M8 12.5V13.8M2.2 8H3.5M12.5 8H13.8M3.9 3.9L4.8 4.8M11.2 11.2L12.1 12.1M12.1 3.9L11.2 4.8M4.8 11.2L3.9 12.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn icon-btn--close"
+            id="closeBtn"
+            aria-label="Close"
+            title="Dismiss (Esc)"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main explanation view -->
+      <section class="view view-main" id="mainView" aria-live="polite">
+        <div class="body-scroll" id="bodyScroll">
+          <!-- Empty / welcome state -->
+          <div class="empty-state" id="emptyState">
+            <p class="empty-lead" id="emptyLead">
+              Highlight text anywhere and trigger your shortcut, or paste a snippet below.
+            </p>
+            <form class="empty-form" id="emptyForm">
+              <textarea
+                id="emptyInput"
+                class="empty-textarea"
+                rows="3"
+                placeholder="Paste code, a term, or a sentence to explain..."
+                aria-label="Text to explain"
+              ></textarea>
+              <div class="empty-actions">
+                <button type="button" class="text-link" id="emptyApiLink" hidden>
+                  Add Gemini API key
+                </button>
+                <button type="submit" class="btn-primary" id="emptySubmitBtn">
+                  Explain
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Missing API key notice (shown if selection triggered without key) -->
+          <div class="notice-banner" id="apiKeyNotice" hidden>
+            <div class="notice-text">
+              Add a Gemini API key to explain selections.
+            </div>
+            <button type="button" class="btn-secondary" id="openSettingsFromNotice">
+              Open settings
+            </button>
+          </div>
+
+          <!-- Streamed explanation & follow-up thread -->
+          <div class="thread" id="thread" hidden></div>
+
+          <!-- Error state -->
+          <div class="error-banner" id="errorBanner" role="alert" hidden>
+            <span class="error-message" id="errorMessage"></span>
+            <button type="button" class="text-link" id="errorSettingsBtn" hidden>
+              Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick refinement chips (shown only once an explanation exists) -->
+        <div class="chips-bar" id="chipsBar" hidden>
+          <button type="button" class="chip" data-prompt="Explain this more simply in 1-2 plain sentences.">
+            Simpler
+          </button>
+          <button type="button" class="chip" data-prompt="Give one concrete, minimal example of this.">
+            Example
+          </button>
+          <button type="button" class="chip" data-prompt="What is the single most important takeaway here?">
+            Key point
+          </button>
+        </div>
+
+        <!-- Compact follow-up prompt bar -->
+        <footer class="prompt-footer" id="promptFooter">
+          <form class="prompt-form" id="promptForm">
+            <input
+              type="text"
+              id="promptInput"
+              class="prompt-input"
+              placeholder="Ask a follow-up..."
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Ask a follow-up question"
+            />
+            <button
+              type="button"
+              class="prompt-btn prompt-btn--stop"
+              id="stopBtn"
+              aria-label="Stop generating"
+              title="Stop generating"
+              hidden
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1.4" fill="currentColor" />
+              </svg>
+            </button>
+            <button
+              type="submit"
+              class="prompt-btn prompt-btn--send"
+              id="sendBtn"
+              aria-label="Send follow-up"
+              title="Send (Enter)"
+            >
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M7 11.25V2.75M7 2.75L3.5 6.25M7 2.75L10.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </form>
+        </footer>
+      </section>
+
+      <!-- Inline Settings view -->
+      <section class="view view-settings" id="settingsView" hidden aria-label="Settings">
+        <form class="settings-form" id="settingsForm" autocomplete="off">
+          <div class="field">
+            <label class="field-label" for="apiKeyInput">Gemini API key</label>
+            <div class="input-group">
+              <input
+                type="password"
+                id="apiKeyInput"
+                class="field-input"
+                placeholder="Paste your Gemini API key"
+                spellcheck="false"
+              />
+              <button
+                type="button"
+                class="field-toggle"
+                id="toggleKeyBtn"
+                aria-label="Show API key"
+                aria-pressed="false"
+              >
+                Show
+              </button>
+            </div>
+            <p class="field-hint" id="apiKeyHint">Stored locally on this machine.</p>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="modelSelect">Model</label>
+            <div class="select-wrap">
+              <select id="modelSelect" class="field-input field-select"></select>
+              <svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="shortcutInput">Shortcut</label>
+            <input
+              type="text"
+              id="shortcutInput"
+              class="field-input field-input--mono"
+              placeholder="CommandOrControl+Shift+E"
+              spellcheck="false"
+            />
+            <p class="field-hint" id="waylandHint">
+              On GNOME Wayland, bind <code>bin/trigger.sh</code> in Settings &rsaquo; Keyboard &rsaquo; Custom Shortcuts for reliable global capture.
+            </p>
+          </div>
+
+          <p class="settings-status" id="settingsStatus" role="status" aria-live="polite" hidden></p>
+
+          <div class="settings-actions">
+            <button type="button" class="btn-secondary" id="cancelSettingsBtn">Cancel</button>
+            <button type="submit" class="btn-primary" id="saveSettingsBtn">Save changes</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
