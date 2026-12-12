@@ -17,6 +17,7 @@ const DEFAULT_CONFIG = Object.freeze({
   theme: 'dark',
   shortcut: 'CommandOrControl+Shift+E',
   autoStart: false,
+  hasCompletedOnboarding: false,
 });
 
 function getConfigPath(customPath) {
@@ -40,7 +41,9 @@ function loadConfig(customPath) {
       }
     }
   } catch (err) {
-    console.warn('[config] Failed to read config.json, using defaults:', err.message);
+    if (process.env.EXPOBOT_DEBUG === '1') {
+      console.warn('[config] Failed to read config.json, using defaults:', err.message);
+    }
   }
 
   const provider =
@@ -80,6 +83,10 @@ function loadConfig(customPath) {
         ? stored.shortcut.trim()
         : DEFAULT_CONFIG.shortcut,
     autoStart: typeof stored.autoStart === 'boolean' ? stored.autoStart : DEFAULT_CONFIG.autoStart,
+    hasCompletedOnboarding:
+      typeof stored.hasCompletedOnboarding === 'boolean'
+        ? stored.hasCompletedOnboarding
+        : DEFAULT_CONFIG.hasCompletedOnboarding,
   };
 }
 
@@ -124,6 +131,10 @@ function saveConfig(partial, customPath) {
 
     if (typeof partial.autoStart === 'boolean') {
       next.autoStart = partial.autoStart;
+    }
+
+    if (typeof partial.hasCompletedOnboarding === 'boolean') {
+      next.hasCompletedOnboarding = partial.hasCompletedOnboarding;
     }
   }
 

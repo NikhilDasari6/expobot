@@ -164,8 +164,17 @@ function isLocalhostUrl(urlStr) {
   }
 }
 
+function looksLikeTechnicalError(msg) {
+  if (!msg || typeof msg !== 'string') return true;
+  return (
+    /^(TypeError|SyntaxError|ReferenceError|RangeError|Error|Unexpected HTTP|APIConnectionError|APIError):/i.test(msg.trim()) ||
+    /^\s*[\[{]/.test(msg) ||
+    /at\s+\S+\s+\(|node:|undici|ERR_|ECONN|ENOTFOUND/i.test(msg)
+  );
+}
+
 function formatErrorMessage(err) {
-  if (!err) return 'Failed to get a response from Gemini.';
+  if (!err) return 'Something went wrong while contacting Gemini. Please try again.';
   if (err.code === 'MISSING_API_KEY') return err.message;
 
   const status = err.status || err.statusCode;
@@ -177,14 +186,20 @@ function formatErrorMessage(err) {
   if (status === 429 || /RESOURCE_EXHAUSTED|rate limit|quota/i.test(raw)) {
     return 'Rate limit reached. Wait a moment and try again.';
   }
+  if (status === 503 || /high demand|overloaded|UNAVAILABLE/i.test(raw)) {
+    return 'Gemini is temporarily busy. Please try again in a moment or switch models in Settings.';
+  }
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed|network/i.test(raw)) {
     return 'Could not reach the Gemini API. Check your internet connection.';
   }
-  return raw || 'Failed to get a response from Gemini.';
+  if (looksLikeTechnicalError(raw)) {
+    return 'Something went wrong while contacting Gemini. Please try again.';
+  }
+  return raw;
 }
 
 function formatOllamaErrorMessage(err, baseUrl, model) {
-  if (!err) return 'Failed to get a response from the local Ollama endpoint.';
+  if (!err) return 'Could not get a response from your local Ollama server.';
 
   const status = err.status || err.statusCode;
   const causeCode = (err.cause && err.cause.code) || '';
@@ -200,22 +215,25 @@ function formatOllamaErrorMessage(err, baseUrl, model) {
     if (isLocalhostUrl(baseUrl)) {
       return `Could not connect to Ollama at ${baseUrl}. Make sure Ollama is running (start it with \`ollama serve\`).`;
     }
-    return `Connection refused by ${baseUrl}. Check that the server is running and reachable.`;
+    return `Could not connect to ${baseUrl}. Check that the server is running and reachable.`;
   }
 
   if (status === 404 || /model .* not found|not found/i.test(raw)) {
-    return `Model "${model}" was not found at ${baseUrl}. Pull it with \`ollama pull ${model}\` or pick another model in Settings.`;
+    return `Model "${model}" was not found. Pull it with \`ollama pull ${model}\` or choose another model in Settings.`;
   }
   if (status === 401 || status === 403) {
-    return 'Authentication failed for the OpenAI-compatible endpoint. Check your API key in Settings.';
+    return 'Authentication failed. Check your API key in Settings.';
   }
   if (status === 429) {
-    return 'Rate limit reached on the endpoint. Wait a moment and try again.';
+    return 'Rate limit reached on this endpoint. Wait a moment and try again.';
   }
   if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|fetch failed|network/i.test(combined)) {
-    return `Could not reach ${baseUrl}. Check the base URL and network connection.`;
+    return `Could not reach ${baseUrl}. Check the base URL and your connection.`;
   }
-  return raw || 'Failed to get a response from the local Ollama endpoint.';
+  if (looksLikeTechnicalError(raw)) {
+    return 'Something went wrong while contacting your local AI server. Please try again.';
+  }
+  return raw;
 }
 
 class GeminiExplainer {
@@ -418,14 +436,18 @@ class GeminiExplainer {
       const rawMsg = (err && err.message) || String(err || '');
       const isHighDemand = status === 503 || /high demand|overloaded|UNAVAILABLE/i.test(rawMsg);
       if (isHighDemand && !fullText && params.model !== FALLBACK_MODEL) {
-        console.warn(`[gemini] ${params.model} is busy, falling back to ${FALLBACK_MODEL}...`);
+        if (process.env.EXPOBOT_DEBUG === '1') {
+          console.warn(`[gemini] ${params.model} is busy, falling back to ${FALLBACK_MODEL}...`);
+        }
         return this._runStream(
           { ...params, model: FALLBACK_MODEL },
           callbacks,
           { isInitial }
         );
       }
-      console.error('[gemini] Request error:', err);
+      if (process.env.EXPOBOT_DEBUG === '1') {
+        console.error('[gemini] Request error:', err);
+      }
       if (typeof onError === 'function') {
         onError(formatErrorMessage(err));
       }
@@ -609,7 +631,9 @@ class GeminiExplainer {
       if (isStale() || isAbortError(err)) {
         return '';
       }
-      console.error('[ollama] Request error:', err);
+      if (process.env.EXPOBOT_DEBUG === '1') {
+        console.error('[ollama] Request error:', err);
+      }
       if (typeof onError === 'function') {
         onError(formatOllamaErrorMessage(err, baseUrl, this.ollamaModel));
       }
@@ -735,10 +759,118 @@ class GeminiExplainer {
   }
 }
 
+const GEMINI_API_KEY_RE = /^AIza[0-9A-Za-z_-]{30,60}$/;
+
+function isLikelyGeminiApiKey(value) {
+  if (typeof value !== 'string') return false;
+  return GEMINI_API_KEY_RE.test(value.trim());
+}
+
+async function testGeminiConnection(apiKey, options = {}) {
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
+  if (!key) {
+    return { ok: false, error: 'Please paste a Gemini API key first.' };
+  }
+
+  const baseUrl = (options.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
+  const timeoutMs = Number(options.timeoutMs) || 8000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await safeFetch(`${baseUrl}/v1beta/models?pageSize=1`, {
+      method: 'GET',
+      headers: { 'x-goog-api-key': key },
+      signal: controller.signal,
+    });
+
+    if (res.ok) {
+      return { ok: true };
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'That Gemini API key was rejected. Double-check that you copied the full key.' };
+    }
+    if (res.status === 429) {
+      return { ok: true, warning: 'Key accepted (currently near rate limit).' };
+    }
+    return { ok: false, error: 'Could not verify the key right now. Please try again in a moment.' };
+  } catch (err) {
+    if (isAbortError(err)) {
+      return { ok: false, error: 'Connection timed out while checking your key. Check your internet connection.' };
+    }
+    return { ok: false, error: 'Could not reach the Gemini API. Check your internet connection.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function detectOllamaModels(baseUrl = DEFAULT_OLLAMA_BASE_URL, options = {}) {
+  const normalizedBase =
+    typeof baseUrl === 'string' && baseUrl.trim()
+      ? baseUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_OLLAMA_BASE_URL;
+  const rootUrl = normalizedBase.replace(/\/v1$/i, '');
+  const timeoutMs = Number(options.timeoutMs) || 1200;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await safeFetch(`${rootUrl}/api/tags`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const models = Array.isArray(data && data.models)
+        ? data.models
+            .map((m) => (m && typeof m.name === 'string' ? m.name.trim() : ''))
+            .filter(Boolean)
+        : [];
+      return { available: true, baseUrl: normalizedBase, models };
+    }
+  } catch (_) {
+    // Fall through to OpenAI-compatible /models check or unavailable.
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const fallbackController = new AbortController();
+  const fallbackTimer = setTimeout(() => fallbackController.abort(), timeoutMs);
+  try {
+    const headers = {};
+    if (options.apiKey && typeof options.apiKey === 'string' && options.apiKey.trim()) {
+      headers.Authorization = `Bearer ${options.apiKey.trim()}`;
+    }
+    const res = await safeFetch(`${normalizedBase}/models`, {
+      method: 'GET',
+      headers,
+      signal: fallbackController.signal,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const models = Array.isArray(data && data.data)
+        ? data.data
+            .map((m) => (m && typeof m.id === 'string' ? m.id.trim() : ''))
+            .filter(Boolean)
+        : [];
+      return { available: true, baseUrl: normalizedBase, models };
+    }
+  } catch (_) {
+    // Server not reachable.
+  } finally {
+    clearTimeout(fallbackTimer);
+  }
+
+  return { available: false, baseUrl: normalizedBase, models: [] };
+}
+
 module.exports = {
   GeminiExplainer,
   AVAILABLE_MODELS,
   EXPLAINER_STYLES,
   safeFetch,
   buildSystemInstruction,
+  isLikelyGeminiApiKey,
+  testGeminiConnection,
+  detectOllamaModels,
 };

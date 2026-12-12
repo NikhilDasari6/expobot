@@ -2,6 +2,13 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.2.0 — First-Time Welcome Screen, 2-Click Setup Wizard & Production Cleanup
+- **First-time Welcome experience**: Added a curved liquid-glass Welcome view shown on first launch explaining what Expobot does, its main features, and where to start (also accessible anytime from the System Tray → *Welcome Guide*).
+- **Guided 2-Click Gemini Setup**: Opens Google AI Studio (`aistudio.google.com/apikey`) in the user's browser, auto-detects copied `AIza...` keys on return with a one-click **Use & Connect** pill, and verifies keys live before saving.
+- **1-Click Local Ollama Auto-Detect**: Automatically scans `http://localhost:11434/api/tags` during setup to list installed local models and connect with zero API keys.
+- **Production cleanup**: Removed dev-only browser preview mock bridge, fake API keys, and test snippets from `src/renderer/app.js` and `styles.css`; gated technical console logs behind `EXPOBOT_DEBUG=1`; and sanitized unexpected technical errors into plain user-friendly messages.
+- **Tests**: Expanded unit test suite to 33/33 passing tests covering onboarding persistence, Gemini key detection & live verification, and Ollama model discovery.
+
 ## v1.1.1 — Cross-Platform Release & Windows E2E Verification
 - **Windows Electron E2E smoke test**: Added `EXPOBOT_SMOKE_TEST=1` verification mode in `src/main/index.js` and wired real Windows Electron runtime + `.exe` installer verification into `.github/workflows/ci.yml`.
 - **Cross-platform packaging fixes**: Added `--publish never` to `electron-builder` scripts, upgraded `assets/icon.png` to `512x512` for macOS `.dmg`, added author email in `package.json` for Linux `.deb`, and fixed Windows path separators in `tests/autostart.test.js`.

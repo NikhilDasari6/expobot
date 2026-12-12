@@ -80,6 +80,203 @@
         </div>
       </header>
 
+      <!-- First-time Welcome & 2-Click Setup view -->
+      <section class="view view-welcome" id="welcomeView" hidden aria-label="Welcome to Expobot">
+        <!-- Step 1: Welcome overview -->
+        <div class="welcome-step" id="welcomeStepIntro">
+          <div class="welcome-hero">
+            <div class="welcome-badge" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2.5C12.8 7.8 16.2 11.2 21.5 12C16.2 12.8 12.8 16.2 12 21.5C11.2 16.2 7.8 12.8 2.5 12C7.8 11.2 11.2 7.8 12 2.5Z" fill="url(#welcomeSparkle)" />
+                <defs>
+                  <linearGradient id="welcomeSparkle" x1="12" y1="2.5" x2="12" y2="21.5" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#D6EBFF" />
+                    <stop offset="1" stop-color="#5AA9FF" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <h1 class="welcome-title">Welcome to Expobot</h1>
+            <p class="welcome-subtitle">
+              Instant explanations for any text you highlight — right next to what you're reading.
+            </p>
+          </div>
+
+          <ul class="welcome-features">
+            <li class="welcome-feature">
+              <span class="welcome-feature-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 4.5H13M3 8H9.5M3 11.5H11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+              </span>
+              <div class="welcome-feature-copy">
+                <strong>Highlight anywhere &amp; trigger</strong>
+                <span>Select text in any app and press <kbd class="welcome-kbd" id="welcomeShortcutKbd">Ctrl+Shift+E</kbd>.</span>
+              </div>
+            </li>
+
+            <li class="welcome-feature">
+              <span class="welcome-feature-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M3.5 12.5L4.5 9.2C3.6 8.3 3 7.1 3 5.8C3 3.4 5.2 1.8 8 1.8C10.8 1.8 13 3.4 13 5.8C13 8.2 10.8 9.8 8 9.8C7.4 9.8 6.8 9.7 6.3 9.6L3.5 12.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <div class="welcome-feature-copy">
+                <strong>Stream &amp; ask follow-ups</strong>
+                <span>Tap Simpler, Example, or Key point — or ask a follow-up right inside the card.</span>
+              </div>
+            </li>
+
+            <li class="welcome-feature">
+              <span class="welcome-feature-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M8 2.2L13 4.6V8.2C13 11.1 10.9 13.1 8 14C5.1 13.1 3 11.1 3 8.2V4.6L8 2.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <div class="welcome-feature-copy">
+                <strong>Cloud or offline AI</strong>
+                <span>Use a free Gemini API key or run 100% locally with Ollama — your keys stay on this device.</span>
+              </div>
+            </li>
+          </ul>
+
+          <p class="welcome-start-note" id="welcomeStartNote">
+            Takes 15 seconds to connect a free Gemini key or local Ollama.
+          </p>
+
+          <div class="welcome-actions">
+            <button type="button" class="btn-secondary" id="welcomeSkipBtn">Explore first</button>
+            <button type="button" class="btn-primary" id="welcomeStartBtn">Quick setup</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Guided 2-Click AI Setup -->
+        <div class="welcome-step" id="welcomeStepSetup" hidden>
+          <div class="setup-topbar">
+            <button type="button" class="text-link setup-back-btn" id="setupBackBtn">&larr; Back</button>
+            <span class="setup-heading">Quick setup</span>
+          </div>
+
+          <div class="segmented" id="setupProviderSegmented" role="radiogroup" aria-label="Choose AI provider">
+            <button
+              type="button"
+              class="segmented-btn"
+              role="radio"
+              aria-checked="true"
+              data-setup-provider="gemini"
+            >
+              Gemini (Free)
+            </button>
+            <button
+              type="button"
+              class="segmented-btn"
+              role="radio"
+              aria-checked="false"
+              data-setup-provider="ollama"
+            >
+              Ollama (Offline)
+            </button>
+          </div>
+
+          <!-- Gemini 2-click flow -->
+          <div class="setup-panel" id="setupGeminiPanel">
+            <div class="setup-card">
+              <div class="setup-card-header">
+                <span class="setup-step-num">1</span>
+                <strong>Copy a free Gemini API key</strong>
+              </div>
+              <p class="setup-card-copy">
+                Opens Google AI Studio in your browser where you're already signed in. Click <em>Create API key</em>, then copy it.
+              </p>
+              <button type="button" class="btn-secondary setup-ext-btn" id="openAiStudioBtn">
+                Open Google AI Studio &nearr;
+              </button>
+            </div>
+
+            <div class="setup-card">
+              <div class="setup-card-header">
+                <span class="setup-step-num">2</span>
+                <strong>Connect to Expobot</strong>
+              </div>
+
+              <!-- Smart clipboard detection pill -->
+              <div class="clipboard-pill" id="clipboardKeyBanner" hidden>
+                <div class="clipboard-pill-copy">
+                  <span class="clipboard-dot" aria-hidden="true"></span>
+                  <span>Found key <code id="clipboardKeyMasked"></code></span>
+                </div>
+                <button type="button" class="btn-primary btn-compact" id="useClipboardKeyBtn">
+                  Use &amp; Connect
+                </button>
+              </div>
+
+              <form class="setup-key-form" id="setupGeminiForm" autocomplete="off">
+                <input
+                  type="password"
+                  id="setupGeminiKeyInput"
+                  class="field-input"
+                  placeholder="Or paste your Gemini API key here"
+                  spellcheck="false"
+                  aria-label="Gemini API key"
+                />
+                <div class="welcome-actions">
+                  <button type="button" class="btn-secondary" id="setupSkipBtn">Skip</button>
+                  <button type="submit" class="btn-primary" id="setupGeminiVerifyBtn">
+                    Verify &amp; Finish
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Ollama 1-click auto-detect flow -->
+          <div class="setup-panel" id="setupOllamaPanel" hidden>
+            <div class="setup-card" id="setupOllamaScanning">
+              <p class="setup-card-copy">Checking for local Ollama on this computer…</p>
+            </div>
+
+            <div class="setup-card" id="setupOllamaFound" hidden>
+              <div class="setup-status-row">
+                <span class="status-dot status-dot--ok" aria-hidden="true"></span>
+                <strong>Ollama detected locally</strong>
+                <button type="button" class="text-link setup-rescan-btn" id="rescanOllamaFoundBtn">Re-scan</button>
+              </div>
+              <div class="field">
+                <label class="field-label" for="setupOllamaModelSelect">Choose an installed model</label>
+                <div class="select-wrap">
+                  <select id="setupOllamaModelSelect" class="field-input field-select"></select>
+                  <svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+              <div class="welcome-actions">
+                <button type="button" class="btn-secondary" id="setupOllamaSkipBtn">Skip</button>
+                <button type="button" class="btn-primary" id="setupOllamaConnectBtn">
+                  Connect Ollama
+                </button>
+              </div>
+            </div>
+
+            <div class="setup-card" id="setupOllamaMissing" hidden>
+              <div class="setup-status-row">
+                <span class="status-dot status-dot--muted" aria-hidden="true"></span>
+                <strong>Ollama not running yet</strong>
+              </div>
+              <p class="setup-card-copy">
+                Install Ollama and start it locally (<code>ollama serve</code>), then tap Re-scan to connect with zero API keys.
+              </p>
+              <div class="welcome-actions">
+                <button type="button" class="btn-secondary" id="openOllamaSiteBtn">Get Ollama &nearr;</button>
+                <button type="button" class="btn-primary" id="rescanOllamaBtn">Re-scan</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="settings-status" id="setupStatus" role="status" aria-live="polite" hidden></p>
+        </div>
+      </section>
+
       <!-- Main explanation view -->
       <section class="view view-main" id="mainView" aria-live="polite">
         <div class="body-scroll" id="bodyScroll">
@@ -93,7 +290,7 @@
                 id="emptyInput"
                 class="empty-textarea"
                 rows="3"
-                placeholder="Paste code, a term, or a sentence to explain..."
+                placeholder="Paste any text, term, or snippet to explain..."
                 aria-label="Text to explain"
               ></textarea>
               <div class="empty-actions">
@@ -149,7 +346,7 @@
               type="text"
               id="promptInput"
               class="prompt-input"
-              placeholder="Ask a follow-up..."
+              placeholder="Ask a follow-up question..."
               autocomplete="off"
               spellcheck="false"
               aria-label="Ask a follow-up question"
@@ -231,7 +428,12 @@
                   Show
                 </button>
               </div>
-              <p class="field-hint" id="apiKeyHint">Stored locally on this machine.</p>
+              <div class="field-hint-row">
+                <p class="field-hint" id="apiKeyHint">Stored locally on this machine.</p>
+                <button type="button" class="text-link field-hint-link" id="settingsGetKeyBtn">
+                  Get free key &nearr;
+                </button>
+              </div>
             </div>
 
             <div class="field">

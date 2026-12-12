@@ -10,6 +10,9 @@ const {
   EXPLAINER_STYLES,
   safeFetch,
   buildSystemInstruction,
+  isLikelyGeminiApiKey,
+  testGeminiConnection,
+  detectOllamaModels,
 } = require('../src/main/gemini');
 
 function startMockServer(handler) {
@@ -398,4 +401,64 @@ test('Ollama provider: returns helpful error when localhost connection is refuse
 
   assert.ok(errorMsg, 'expected an error message');
   assert.match(errorMsg, /ollama serve/i);
+});
+
+test('isLikelyGeminiApiKey validates Gemini key format safely', () => {
+  assert.equal(isLikelyGeminiApiKey('AIzaSyD1234567890abcdefghijklmnop_qrstu'), true);
+  assert.equal(isLikelyGeminiApiKey('not-a-key'), false);
+  assert.equal(isLikelyGeminiApiKey('AIzaShort'), false);
+  assert.equal(isLikelyGeminiApiKey(''), false);
+});
+
+test('testGeminiConnection validates keys against models endpoint', async () => {
+  const mock = await startMockServer((req, res) => {
+    const key = req.headers['x-goog-api-key'];
+    if (key === 'AIzaValidTestKey123456789012345678901234') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'models/gemini-4-hydrogen' }] }));
+      return;
+    }
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'API_KEY_INVALID' } }));
+  });
+
+  try {
+    const okRes = await testGeminiConnection('AIzaValidTestKey123456789012345678901234', {
+      baseUrl: mock.baseUrl,
+    });
+    assert.equal(okRes.ok, true);
+
+    const badRes = await testGeminiConnection('AIzaInvalidKey1234567890123456789012345', {
+      baseUrl: mock.baseUrl,
+    });
+    assert.equal(badRes.ok, false);
+    assert.match(badRes.error, /rejected/i);
+  } finally {
+    await mock.close();
+  }
+});
+
+test('detectOllamaModels discovers local models from /api/tags and handles offline hosts', async () => {
+  const mock = await startMockServer((req, res) => {
+    if (req.url === '/api/tags') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'llama3.2:latest' }, { name: 'qwen2.5:3b' }] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const found = await detectOllamaModels(`${mock.baseUrl}/v1`);
+    assert.equal(found.available, true);
+    assert.deepEqual(found.models, ['llama3.2:latest', 'qwen2.5:3b']);
+  } finally {
+    await mock.close();
+  }
+
+  // Server is closed now -> should report unavailable cleanly
+  const offline = await detectOllamaModels(`${mock.baseUrl}/v1`, { timeoutMs: 500 });
+  assert.equal(offline.available, false);
+  assert.deepEqual(offline.models, []);
 });

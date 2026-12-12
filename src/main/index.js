@@ -13,6 +13,7 @@ const {
   ipcMain,
   nativeImage,
   screen,
+  shell,
 } = require('electron');
 
 const {
@@ -24,7 +25,14 @@ const {
 } = require('./config');
 const { createPlatformAdapter } = require('./platform');
 const { isAutoStartEnabled, setAutoStart } = require('./autostart');
-const { GeminiExplainer, AVAILABLE_MODELS, EXPLAINER_STYLES } = require('./gemini');
+const {
+  GeminiExplainer,
+  AVAILABLE_MODELS,
+  EXPLAINER_STYLES,
+  isLikelyGeminiApiKey,
+  testGeminiConnection,
+  detectOllamaModels,
+} = require('./gemini');
 
 // Avoid Nouveau VA-API errors and GPU compositing stalls on Linux transparent overlays
 if (process.platform === 'linux') {
@@ -35,6 +43,20 @@ if (process.platform === 'linux') {
   if (!process.argv.includes('--enable-gpu')) {
     app.disableHardwareAcceleration();
   }
+}
+
+const IS_DEBUG = process.env.EXPOBOT_DEBUG === '1';
+
+function debugLog(...args) {
+  if (IS_DEBUG) console.log(...args);
+}
+
+function debugWarn(...args) {
+  if (IS_DEBUG) console.warn(...args);
+}
+
+function debugError(...args) {
+  if (IS_DEBUG) console.error(...args);
 }
 
 const APP_ICON_PATH = path.join(__dirname, '../../assets/icon.png');
@@ -248,6 +270,7 @@ async function showOverlay(opts = {}) {
   mainWindow.focus();
   sendToRenderer('explainer:window-shown', {
     openSettings: Boolean(opts && opts.openSettings),
+    openWelcome: Boolean(opts && opts.openWelcome),
   });
 }
 
@@ -430,7 +453,7 @@ function registerTriggerShortcut(accelerator) {
   try {
     const ok = globalShortcut.register(accelerator, () => {
       triggerExplainSelection().catch((err) => {
-        console.error('[shortcut] Trigger failed:', err);
+        debugError('[shortcut] Trigger failed:', err);
       });
     });
 
@@ -439,13 +462,13 @@ function registerTriggerShortcut(accelerator) {
       return { ok: true };
     }
 
-    console.warn(
+    debugWarn(
       `[shortcut] Could not register global shortcut "${accelerator}". ` +
         'On Wayland, configure a native GNOME custom shortcut pointing to bin/trigger.sh.'
     );
     return { ok: false };
   } catch (err) {
-    console.warn(`[shortcut] Invalid shortcut "${accelerator}":`, err.message);
+    debugWarn(`[shortcut] Invalid shortcut "${accelerator}":`, err.message);
     return { ok: false, error: err.message };
   }
 }
@@ -460,7 +483,7 @@ function updateTrayMenu() {
       label: 'Explain Selection',
       click: () => {
         triggerExplainSelection().catch((err) => {
-          console.error('[tray] Trigger failed:', err);
+          debugError('[tray] Trigger failed:', err);
         });
       },
     },
@@ -468,7 +491,15 @@ function updateTrayMenu() {
       label: 'Show Overlay',
       click: () => {
         showOverlay().catch((err) => {
-          console.error('[tray] Show failed:', err);
+          debugError('[tray] Show failed:', err);
+        });
+      },
+    },
+    {
+      label: 'Welcome Guide',
+      click: () => {
+        showOverlay({ openWelcome: true }).catch((err) => {
+          debugError('[tray] Welcome failed:', err);
         });
       },
     },
@@ -476,7 +507,7 @@ function updateTrayMenu() {
       label: 'Settings',
       click: () => {
         showOverlay({ openSettings: true }).catch((err) => {
-          console.error('[tray] Settings failed:', err);
+          debugError('[tray] Settings failed:', err);
         });
       },
     },
@@ -490,7 +521,7 @@ function updateTrayMenu() {
         if (res.ok) {
           currentConfig = saveConfig({ autoStart: res.enabled });
         } else {
-          console.warn('[autostart] Toggle failed:', res.error);
+          debugWarn('[autostart] Toggle failed:', res.error);
         }
         updateTrayMenu();
       },
@@ -513,7 +544,7 @@ function setupTray() {
     tray = new Tray(createTrayIcon());
     tray.setToolTip('Expobot');
   } catch (err) {
-    console.warn('[expobot] Tray unavailable:', err.message);
+    debugWarn('[expobot] Tray unavailable:', err.message);
     return;
   }
 
@@ -523,7 +554,7 @@ function setupTray() {
       hideOverlay();
     } else {
       triggerExplainSelection().catch((err) => {
-        console.error('[tray] Click trigger failed:', err);
+        debugError('[tray] Click trigger failed:', err);
       });
     }
   });
@@ -561,18 +592,18 @@ function startSocketServer() {
       const cmd = data.trim().toLowerCase() || 'trigger';
 
       if (cmd === 'show') {
-        showOverlay().catch((err) => console.error('[socket] show error:', err));
+        showOverlay().catch((err) => debugError('[socket] show error:', err));
       } else if (cmd === 'toggle') {
         if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
           hideOverlay();
         } else {
-          triggerExplainSelection().catch((err) => console.error('[socket] toggle error:', err));
+          triggerExplainSelection().catch((err) => debugError('[socket] toggle error:', err));
         }
       } else if (cmd === 'quit') {
         isQuitting = true;
         app.quit();
       } else {
-        triggerExplainSelection().catch((err) => console.error('[socket] trigger error:', err));
+        triggerExplainSelection().catch((err) => debugError('[socket] trigger error:', err));
       }
 
       try {
@@ -595,7 +626,7 @@ function startSocketServer() {
   });
 
   socketServer.on('error', (err) => {
-    console.error('[socket] Server error:', err.message);
+    debugError('[socket] Server error:', err.message);
   });
 
   socketServer.listen(SOCKET_PATH, () => {
@@ -628,6 +659,7 @@ function registerIpcHandlers() {
       theme: currentConfig.theme,
       shortcut: currentConfig.shortcut,
       autoStart: isAutoStartEnabled(),
+      hasCompletedOnboarding: Boolean(currentConfig.hasCompletedOnboarding),
       isWayland: Boolean(platform && platform.isWayland),
       platform: process.platform,
     };
@@ -749,6 +781,90 @@ function registerIpcHandlers() {
 
     return { ok: true };
   });
+
+  ipcMain.handle('explainer:open-external-url', async (_event, url) => {
+    try {
+      const parsed = new URL(String(url || ''));
+      const allowedHosts = new Set(['aistudio.google.com', 'ollama.com']);
+      if (parsed.protocol !== 'https:' || !allowedHosts.has(parsed.hostname.toLowerCase())) {
+        return { ok: false, error: 'Unsupported link.' };
+      }
+      await shell.openExternal(parsed.toString());
+      return { ok: true };
+    } catch (_) {
+      return { ok: false, error: 'Could not open browser link.' };
+    }
+  });
+
+  ipcMain.handle('explainer:detect-clipboard-key', () => {
+    try {
+      const raw = (clipboard.readText() || '').trim();
+      if (isLikelyGeminiApiKey(raw)) {
+        return { detected: true, masked: maskApiKey(raw) };
+      }
+    } catch (_) {
+      // Ignore clipboard read errors.
+    }
+    return { detected: false, masked: '' };
+  });
+
+  ipcMain.handle('explainer:apply-clipboard-key', async () => {
+    try {
+      const raw = (clipboard.readText() || '').trim();
+      if (!isLikelyGeminiApiKey(raw)) {
+        return { ok: false, error: 'No Gemini API key found on your clipboard.' };
+      }
+      const check = await testGeminiConnection(raw);
+      if (!check.ok) {
+        return { ok: false, error: check.error };
+      }
+      const next = saveConfig({
+        provider: 'gemini',
+        apiKey: raw,
+        hasCompletedOnboarding: true,
+      });
+      currentConfig = next;
+      if (gemini) {
+        gemini.updateConfig(getExplainerConfig(currentConfig));
+      }
+      return { ok: true, masked: maskApiKey(raw), warning: check.warning };
+    } catch (_) {
+      return { ok: false, error: 'Could not save the key from clipboard.' };
+    }
+  });
+
+  ipcMain.handle('explainer:test-connection', async (_event, opts) => {
+    const payload = opts && typeof opts === 'object' ? opts : {};
+    const provider = payload.provider === 'ollama' ? 'ollama' : 'gemini';
+
+    if (provider === 'ollama') {
+      const baseUrl =
+        typeof payload.ollamaBaseUrl === 'string' && payload.ollamaBaseUrl.trim()
+          ? payload.ollamaBaseUrl.trim()
+          : currentConfig.ollamaBaseUrl;
+      const detected = await detectOllamaModels(baseUrl, {
+        apiKey: payload.apiKey || '',
+        timeoutMs: 3000,
+      });
+      if (!detected.available) {
+        return {
+          ok: false,
+          error: `Could not reach Ollama at ${detected.baseUrl}. Make sure Ollama is running.`,
+        };
+      }
+      return { ok: true, models: detected.models, baseUrl: detected.baseUrl };
+    }
+
+    const key =
+      typeof payload.apiKey === 'string' && payload.apiKey.trim()
+        ? payload.apiKey.trim()
+        : getEffectiveApiKey(currentConfig);
+    return testGeminiConnection(key);
+  });
+
+  ipcMain.handle('explainer:detect-local-ollama', async (_event, baseUrl) => {
+    return detectOllamaModels(baseUrl || (currentConfig && currentConfig.ollamaBaseUrl));
+  });
 }
 
 async function runSmokeTest() {
@@ -818,13 +934,13 @@ if (!gotSingleInstanceLock) {
 } else {
   app.on('second-instance', () => {
     triggerExplainSelection().catch((err) => {
-      console.error('[single-instance] Trigger failed:', err);
+      debugError('[single-instance] Trigger failed:', err);
     });
   });
 
   app.whenReady()
     .then(async () => {
-      console.log('[expobot] Starting...');
+      debugLog('[expobot] Starting...');
       platform = createPlatformAdapter();
       currentConfig = loadConfig();
       gemini = new GeminiExplainer(getExplainerConfig(currentConfig));
@@ -836,10 +952,10 @@ if (!gotSingleInstanceLock) {
       startSocketServer();
 
       const startHidden = process.argv.includes('--hidden');
-      console.log('[expobot] Ready!');
+      debugLog('[expobot] Ready!');
       if (process.platform !== 'win32') {
-        console.log(`[expobot] Socket: ${SOCKET_PATH}`);
-        console.log('[expobot] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
+        debugLog(`[expobot] Socket: ${SOCKET_PATH}`);
+        debugLog('[expobot] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
       }
 
       if (process.env.EXPOBOT_SMOKE_TEST === '1') {
@@ -848,12 +964,17 @@ if (!gotSingleInstanceLock) {
       }
 
       if (!startHidden) {
-        await showOverlay({ openSettings: !isProviderReady(currentConfig) });
+        if (!currentConfig.hasCompletedOnboarding) {
+          await showOverlay({ openWelcome: true });
+        } else {
+          await showOverlay({ openSettings: !isProviderReady(currentConfig) });
+        }
       }
     })
     .catch((err) => {
-      console.error('[expobot] Startup failed:', err);
+      debugError('[expobot] Startup failed:', err);
       if (process.env.EXPOBOT_SMOKE_TEST === '1') {
+        console.error('[smoke] Startup failed:', err);
         app.exit(1);
       }
     });

@@ -44,6 +44,8 @@ test('saveConfig and loadConfig round-trip all extended settings fields', () => 
         style: 'code',
         theme: 'light',
         shortcut: 'CommandOrControl+Shift+X',
+        autoStart: true,
+        hasCompletedOnboarding: true,
       },
       configPath
     );
@@ -56,6 +58,8 @@ test('saveConfig and loadConfig round-trip all extended settings fields', () => 
     assert.equal(saved.style, 'code');
     assert.equal(saved.theme, 'light');
     assert.equal(saved.shortcut, 'CommandOrControl+Shift+X');
+    assert.equal(saved.autoStart, true);
+    assert.equal(saved.hasCompletedOnboarding, true);
 
     const reloaded = loadConfig(configPath);
     assert.deepEqual(reloaded, saved);

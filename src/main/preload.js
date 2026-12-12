@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('explainer', {
   copyText: (text) => ipcRenderer.invoke('explainer:copy-text', text),
   hideWindow: () => ipcRenderer.invoke('explainer:hide-window'),
   resizeWindow: (height) => ipcRenderer.invoke('explainer:resize-window', height),
+  openExternalUrl: (url) => ipcRenderer.invoke('explainer:open-external-url', url),
+  detectClipboardApiKey: () => ipcRenderer.invoke('explainer:detect-clipboard-key'),
+  applyClipboardApiKey: () => ipcRenderer.invoke('explainer:apply-clipboard-key'),
+  testConnection: (opts) => ipcRenderer.invoke('explainer:test-connection', opts),
+  detectLocalOllama: (baseUrl) => ipcRenderer.invoke('explainer:detect-local-ollama', baseUrl),
 
   // Event listeners (each returns an unsubscribe function)
   onNewSelection: (cb) => subscribe('explainer:new-selection', cb),
