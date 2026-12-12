@@ -87,7 +87,7 @@ Wayland prevents unfocused apps from capturing global shortcuts directly. Bind a
 2. Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → +**:
    - **Name**: `Expobot`
    - **Command**: `/path/to/expobot/bin/trigger.sh`
-   - **Shortcut**: e.g. `Ctrl+Shift+E` (or `Super+E`)
+   - **Shortcut**: e.g. `Alt+Shift+E` (or `Super+E`)
 3. Highlight text anywhere and press your shortcut.
 
 Supported `bin/trigger.sh` commands:
@@ -96,15 +96,15 @@ Supported `bin/trigger.sh` commands:
 - `bin/trigger.sh toggle` — hide if visible, otherwise capture and explain
 
 ### Linux (X11)
-Registers the global shortcut (`Ctrl+Shift+E` by default) directly and reads the X11 primary selection/clipboard automatically.
+Registers the global shortcut (`Alt+Shift+E` by default) directly and reads the X11 primary selection/clipboard automatically.
 
 ### Windows
-- **Default Shortcut**: `Ctrl+Shift+E` (configurable in Settings).
-- **Selection Capture**: Saves your clipboard, sends `Ctrl+C` via PowerShell (`System.Windows.Forms.SendKeys`), reads the highlighted text, and restores your previous clipboard automatically.
+- **Default Shortcut**: `Alt+Shift+E` (configurable in Settings).
+- **Selection Capture**: Saves your clipboard, waits for/releases trigger modifiers and sends a clean `Ctrl+C` via a pre-warmed PowerShell `user32.dll` helper, verifies clipboard update via `GetClipboardSequenceNumber`, reads the highlighted text, and restores your previous clipboard automatically.
 - **Auto-Start**: Managed via native Windows Login Items when **Start on login** is enabled.
 
 ### macOS
-- **Default Shortcut**: `Cmd+Shift+E` (configurable in Settings).
+- **Default Shortcut**: `Option+Shift+E` (`Alt+Shift+E`, configurable in Settings).
 - **Accessibility Permission**: On first use, allow Expobot in **System Settings → Privacy & Security → Accessibility** so `MacOSAdapter` can copy highlighted text via `osascript` and restore your previous clipboard.
 
 ---

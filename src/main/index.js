@@ -942,6 +942,9 @@ if (!gotSingleInstanceLock) {
     .then(async () => {
       debugLog('[expobot] Starting...');
       platform = createPlatformAdapter();
+      if (process.env.EXPOBOT_SMOKE_TEST !== '1' && typeof platform.warmUp === 'function') {
+        platform.warmUp();
+      }
       currentConfig = loadConfig();
       gemini = new GeminiExplainer(getExplainerConfig(currentConfig));
 
@@ -989,6 +992,9 @@ if (!gotSingleInstanceLock) {
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    if (platform && typeof platform.dispose === 'function') {
+      platform.dispose();
+    }
     if (socketServer) {
       try {
         socketServer.close();

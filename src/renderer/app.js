@@ -29,7 +29,7 @@
   }
 
   function formatDisplayShortcut(shortcut, platform) {
-    const raw = String(shortcut || 'CommandOrControl+Shift+E');
+    const raw = String(shortcut || 'Alt+Shift+E');
     const mod = platform === 'darwin' ? '⌘' : 'Ctrl';
     return raw.replace(/CommandOrControl|CmdOrCtrl/gi, mod);
   }
@@ -187,7 +187,7 @@
       style: 'concise',
       styles: DEFAULT_STYLES.slice(),
       theme: 'dark',
-      shortcut: 'CommandOrControl+Shift+E',
+      shortcut: 'Alt+Shift+E',
       autoStart: false,
       hasCompletedOnboarding: false,
       isWayland: false,
@@ -606,7 +606,7 @@
           style: data.style || 'concise',
           styles: Array.isArray(data.styles) && data.styles.length ? data.styles : DEFAULT_STYLES.slice(),
           theme: normalizeTheme(data.theme),
-          shortcut: data.shortcut || 'CommandOrControl+Shift+E',
+          shortcut: data.shortcut || 'Alt+Shift+E',
           autoStart: Boolean(data.autoStart),
           hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
           isWayland: Boolean(data.isWayland),
@@ -685,7 +685,7 @@
       : 'Optional for OpenRouter, Groq, or custom endpoints';
     els.ollamaApiKeyHint.textContent = 'No API key needed for local Ollama.';
 
-    els.shortcutInput.value = state.settings.shortcut || 'CommandOrControl+Shift+E';
+    els.shortcutInput.value = state.settings.shortcut || 'Alt+Shift+E';
     els.waylandHint.hidden = !state.settings.isWayland;
     state.formAutoStart = Boolean(state.settings.autoStart);
     if (els.autoStartSwitch) {
@@ -1225,7 +1225,7 @@
       ollamaModel: els.ollamaModelInput.value.trim() || DEFAULT_OLLAMA_MODEL,
       style: els.styleSelect.value || 'concise',
       theme: state.formTheme,
-      shortcut: els.shortcutInput.value.trim() || 'CommandOrControl+Shift+E',
+      shortcut: els.shortcutInput.value.trim() || 'Alt+Shift+E',
       autoStart: Boolean(state.formAutoStart),
       hasCompletedOnboarding: true
     };

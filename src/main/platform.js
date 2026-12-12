@@ -1,6 +1,6 @@
 'use strict';
 
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 let electronModule = null;
 try {
@@ -214,28 +214,268 @@ class LinuxX11Adapter {
   }
 }
 
+const WIN_HELPER_STARTUP_TIMEOUT_MS = 8000;
+const WIN_HELPER_COPY_TIMEOUT_MS = 2000;
+
+const WIN_COPY_HELPER_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+$code = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class ExpobotWinInput {
+  [DllImport("user32.dll")]
+  public static extern short GetAsyncKeyState(int vKey);
+
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+  [DllImport("user32.dll")]
+  public static extern uint GetClipboardSequenceNumber();
+
+  private const uint KEYEVENTF_KEYUP = 0x0002;
+
+  private static bool IsDown(int vk) {
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+  }
+
+  public static string CopySelection() {
+    uint before = GetClipboardSequenceNumber();
+
+    // Wait briefly for trigger shortcut modifiers (Shift/Alt/Win) to be released.
+    int[] nonCtrlMods = new int[] { 0x10, 0xA0, 0xA1, 0x12, 0xA4, 0xA5, 0x5B, 0x5C };
+    int waited = 0;
+    while (waited < 250) {
+      bool anyDown = false;
+      for (int i = 0; i < nonCtrlMods.Length; i++) {
+        if (IsDown(nonCtrlMods[i])) {
+          anyDown = true;
+          break;
+        }
+      }
+      if (!anyDown) break;
+      Thread.Sleep(15);
+      waited += 15;
+    }
+
+    // Explicitly release Shift/Alt/Win so Ctrl+C is never sent as Ctrl+Shift+C.
+    for (int i = 0; i < nonCtrlMods.Length; i++) {
+      keybd_event((byte)nonCtrlMods[i], 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+    Thread.Sleep(15);
+
+    // Send clean Ctrl+C.
+    keybd_event(0x11, 0, 0, UIntPtr.Zero);
+    keybd_event(0x43, 0, 0, UIntPtr.Zero);
+    Thread.Sleep(25);
+    keybd_event(0x43, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    keybd_event(0x11, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+
+    // Poll until the focused app updates the clipboard.
+    int poll = 0;
+    while (poll < 350) {
+      if (GetClipboardSequenceNumber() != before) {
+        return "CHANGED";
+      }
+      Thread.Sleep(15);
+      poll += 15;
+    }
+
+    return "UNCHANGED";
+  }
+}
+'@
+Add-Type -TypeDefinition $code -Language CSharp
+[Console]::Out.WriteLine('READY')
+[Console]::Out.Flush()
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  if ($line -eq 'COPY') {
+    $res = [ExpobotWinInput]::CopySelection()
+    [Console]::Out.WriteLine($res)
+    [Console]::Out.Flush()
+  } elseif ($line -eq 'EXIT') {
+    break
+  }
+}
+`;
+
 class WindowsAdapter {
   constructor() {
     this.isWayland = false;
+    this._helper = null;
+    this._helperReady = false;
+    this._helperReadyPromise = null;
+    this._stdoutBuffer = '';
+    this._pendingCopy = null;
+  }
+
+  warmUp() {
+    this._ensureHelperReady().catch(() => {
+      // Ignore background warmup failures; getSelectedText will retry on demand.
+    });
+  }
+
+  _resetHelper() {
+    const proc = this._helper;
+    this._helper = null;
+    this._helperReady = false;
+    this._helperReadyPromise = null;
+    this._stdoutBuffer = '';
+
+    if (this._pendingCopy) {
+      const pending = this._pendingCopy;
+      this._pendingCopy = null;
+      clearTimeout(pending.timer);
+      pending.resolve('ERROR');
+    }
+
+    if (proc && !proc.killed) {
+      try {
+        proc.kill();
+      } catch (_) {
+        // Ignore kill errors.
+      }
+    }
+  }
+
+  _ensureHelperReady() {
+    if (this._helper && !this._helper.killed && this._helperReady) {
+      return Promise.resolve(true);
+    }
+    if (this._helperReadyPromise) {
+      return this._helperReadyPromise;
+    }
+
+    const encoded = Buffer.from(WIN_COPY_HELPER_SCRIPT, 'utf16le').toString('base64');
+    this._helperReadyPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(startupTimer);
+        if (!ok) {
+          this._resetHelper();
+        }
+        resolve(ok);
+      };
+
+      const startupTimer = setTimeout(() => finish(false), WIN_HELPER_STARTUP_TIMEOUT_MS);
+
+      let proc;
+      try {
+        proc = spawn(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-WindowStyle',
+            'Hidden',
+            '-EncodedCommand',
+            encoded,
+          ],
+          {
+            windowsHide: true,
+            stdio: ['pipe', 'pipe', 'ignore'],
+          }
+        );
+      } catch (_) {
+        finish(false);
+        return;
+      }
+
+      this._helper = proc;
+      this._stdoutBuffer = '';
+
+      proc.stdout.setEncoding('utf8');
+      proc.stdout.on('data', (chunk) => {
+        this._stdoutBuffer += chunk;
+        let idx;
+        while ((idx = this._stdoutBuffer.indexOf('\n')) !== -1) {
+          const line = this._stdoutBuffer.slice(0, idx).trim();
+          this._stdoutBuffer = this._stdoutBuffer.slice(idx + 1);
+          if (!line) continue;
+
+          if (!this._helperReady && line === 'READY') {
+            this._helperReady = true;
+            finish(true);
+          } else if (this._pendingCopy) {
+            const pending = this._pendingCopy;
+            this._pendingCopy = null;
+            clearTimeout(pending.timer);
+            pending.resolve(line);
+          }
+        }
+      });
+
+      proc.on('error', () => {
+        finish(false);
+        this._resetHelper();
+      });
+
+      proc.on('exit', () => {
+        finish(false);
+        this._resetHelper();
+      });
+    });
+
+    return this._helperReadyPromise;
+  }
+
+  async _requestCopy() {
+    const ready = await this._ensureHelperReady();
+    if (!ready || !this._helper || this._helper.killed || !this._helper.stdin.writable) {
+      return 'ERROR';
+    }
+
+    if (this._pendingCopy) {
+      const prev = this._pendingCopy;
+      this._pendingCopy = null;
+      clearTimeout(prev.timer);
+      prev.resolve('CANCELLED');
+    }
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (this._pendingCopy && this._pendingCopy.resolve === resolve) {
+          this._pendingCopy = null;
+        }
+        resolve('TIMEOUT');
+      }, WIN_HELPER_COPY_TIMEOUT_MS);
+
+      this._pendingCopy = { resolve, timer };
+
+      try {
+        this._helper.stdin.write('COPY\n');
+      } catch (_) {
+        clearTimeout(timer);
+        this._pendingCopy = null;
+        this._resetHelper();
+        resolve('ERROR');
+      }
+    });
+  }
+
+  dispose() {
+    if (this._helper && !this._helper.killed && this._helper.stdin && this._helper.stdin.writable) {
+      try {
+        this._helper.stdin.write('EXIT\n');
+      } catch (_) {
+        // Ignore write errors on shutdown.
+      }
+    }
+    this._resetHelper();
   }
 
   async getSelectedText() {
     const previous = readClipboardTextSafe();
+    const status = await this._requestCopy();
 
-    await runCommandText(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-WindowStyle',
-        'Hidden',
-        '-Command',
-        "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^c')",
-      ],
-      EXEC_TIMEOUT_MS
-    );
+    if (status !== 'CHANGED') {
+      return '';
+    }
 
-    await delay(CLIPBOARD_SETTLE_MS);
+    await delay(15);
 
     const current = readClipboardTextSafe();
     if (current !== previous) {

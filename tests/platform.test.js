@@ -178,3 +178,23 @@ test('WindowsAdapter and MacOSAdapter configure overlay windows and read cursor 
     ['setVisibleOnAllWorkspaces', true, { visibleOnFullScreen: true }],
   ]);
 });
+
+test('WindowsAdapter.getSelectedText restores clipboard on copy and ignores stale clipboard when unchanged', async () => {
+  const adapter = new WindowsAdapter();
+
+  // When helper reports CHANGED, returns newly copied text and restores previous clipboard.
+  fakeElectron.clipboard.writeText('old clipboard');
+  adapter._requestCopy = async () => {
+    fakeElectron.clipboard.writeText('  newly highlighted  ');
+    return 'CHANGED';
+  };
+  const copied = await adapter.getSelectedText();
+  assert.equal(copied, 'newly highlighted');
+  assert.equal(fakeElectron.clipboard.readText(), 'old clipboard');
+
+  // When helper reports UNCHANGED, returns empty string instead of stale clipboard text.
+  adapter._requestCopy = async () => 'UNCHANGED';
+  const unchanged = await adapter.getSelectedText();
+  assert.equal(unchanged, '');
+  assert.equal(fakeElectron.clipboard.readText(), 'old clipboard');
+});

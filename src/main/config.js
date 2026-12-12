@@ -15,7 +15,7 @@ const DEFAULT_CONFIG = Object.freeze({
   ollamaModel: 'llama3.2',
   style: 'concise',
   theme: 'dark',
-  shortcut: 'CommandOrControl+Shift+E',
+  shortcut: 'Alt+Shift+E',
   autoStart: false,
   hasCompletedOnboarding: false,
 });
