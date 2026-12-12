@@ -44,10 +44,10 @@ Please note that this project follows our [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Project Structure
 
 - `src/main/index.js` — Electron lifecycle, window management, tray menu, IPC handlers, and Unix socket trigger server
-- `src/main/platform.js` — OS platform adapters (`LinuxWaylandAdapter`, `LinuxX11Adapter`, `WindowsAdapter`, `MacOSAdapter`)
+- `src/main/platform.js` — OS platform adapters (`LinuxWaylandAdapter`, `LinuxX11Adapter`, `WindowsAdapter` with pre-warmed `user32.dll` selection helper, `MacOSAdapter`)
 - `src/main/autostart.js` — Cross-platform Start on login (`~/.config/autostart/expobot.desktop` on Linux, Electron Login Items on Windows/macOS)
 - `src/main/gemini.js` — Streaming AI client supporting Google Gemini Interactions API, Ollama / OpenAI-compatible endpoints, and setup connection checks
-- `src/main/config.js` — Persistent local configuration (`0600` file permissions)
+- `src/main/config.js` — Versioned persistent local configuration (`0600` file permissions, automatic legacy shortcut migration to `Alt+Shift+E`)
 - `src/main/preload.js` — Sandboxed contextBridge API exposed to the renderer
 - `src/renderer/` — Curved liquid-glass floating UI (`index.html`, `styles.css`, `app.js`, `markdown.js`)
 - `tests/` — Zero-dependency unit test suite using `node:test` and `node:assert/strict`

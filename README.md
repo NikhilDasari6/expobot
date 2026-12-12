@@ -99,8 +99,8 @@ Supported `bin/trigger.sh` commands:
 Registers the global shortcut (`Alt+Shift+E` by default) directly and reads the X11 primary selection/clipboard automatically.
 
 ### Windows
-- **Default Shortcut**: `Alt+Shift+E` (configurable in Settings).
-- **Selection Capture**: Saves your clipboard, waits for/releases trigger modifiers and sends a clean `Ctrl+C` via a pre-warmed PowerShell `user32.dll` helper, verifies clipboard update via `GetClipboardSequenceNumber`, reads the highlighted text, and restores your previous clipboard automatically.
+- **Default Shortcut**: `Alt+Shift+E` (browser- and editor-safe; existing v1.0–v1.2.0 installs automatically migrate from `Ctrl+Shift+E` while keeping custom shortcuts).
+- **Selection Capture**: Saves your clipboard, waits for/releases trigger modifiers and sends a clean `Ctrl+C` via a pre-warmed PowerShell `user32.dll` helper, verifies clipboard updates via `GetClipboardSequenceNumber`, reads the highlighted text, and restores your previous clipboard automatically.
 - **Auto-Start**: Managed via native Windows Login Items when **Start on login** is enabled.
 
 ### macOS
@@ -130,10 +130,10 @@ expobot/
 ├── src/
 │   ├── main/
 │   │   ├── index.js        # Electron lifecycle, overlay window, tray, IPC & Unix trigger socket
-│   │   ├── platform.js     # OS adapters (LinuxWayland, LinuxX11, Windows, macOS)
+│   │   ├── platform.js     # OS adapters (LinuxWayland, LinuxX11, Windows user32 helper, macOS)
 │   │   ├── autostart.js    # Cross-platform Start on login (XDG .desktop & Electron Login Items)
 │   │   ├── gemini.js       # Streaming Gemini Interactions API, Ollama client & connection checks
-│   │   ├── config.js       # Persistent local config (0600 permissions) & key masking
+│   │   ├── config.js       # Versioned local config (0600 perms, shortcut migration & key masking)
 │   │   └── preload.js      # Sandboxed contextBridge IPC API
 │   └── renderer/
 │       ├── index.html      # Strict-CSP floating card (Welcome, Setup Wizard, Main & Settings)

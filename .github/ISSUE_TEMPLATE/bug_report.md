@@ -23,7 +23,7 @@ What you expected to happen instead.
 
 ## Environment
 
-- **Expobot version**: (e.g., `v1.0.0`)
+- **Expobot version**: (e.g., `v1.2.2`)
 - **OS**: (e.g., Ubuntu 24.04, Windows 11, macOS 15)
 - **Display server (Linux only)**: (e.g., GNOME Wayland, X11, Sway)
 - **AI Provider & Model**: (e.g., Gemini `gemini-4-hydrogen`, Ollama `llama3.2`)
@@ -31,4 +31,4 @@ What you expected to happen instead.
 
 ## Logs or screenshots
 
-If applicable, add terminal output or screenshots (please redact any API keys).
+If applicable, run with `EXPOBOT_DEBUG=1` and attach terminal output or screenshots (please redact any API keys).

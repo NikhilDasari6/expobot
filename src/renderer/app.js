@@ -31,7 +31,11 @@
   function formatDisplayShortcut(shortcut, platform) {
     const raw = String(shortcut || 'Alt+Shift+E');
     const mod = platform === 'darwin' ? '⌘' : 'Ctrl';
-    return raw.replace(/CommandOrControl|CmdOrCtrl/gi, mod);
+    let formatted = raw.replace(/CommandOrControl|CmdOrCtrl/gi, mod);
+    if (platform === 'darwin') {
+      formatted = formatted.replace(/\bAlt\b/gi, '⌥');
+    }
+    return formatted;
   }
 
   // Safe no-op fallback if the preload IPC bridge is unavailable.

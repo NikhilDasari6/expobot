@@ -919,10 +919,16 @@ async function runSmokeTest() {
 
     console.log('[smoke] PASS:', JSON.stringify({ ...rendererReport, cursor }));
     isQuitting = true;
+    if (platform && typeof platform.dispose === 'function') {
+      platform.dispose();
+    }
     app.exit(0);
   } catch (err) {
     console.error('[smoke] FAIL:', err);
     isQuitting = true;
+    if (platform && typeof platform.dispose === 'function') {
+      platform.dispose();
+    }
     app.exit(1);
   }
 }
