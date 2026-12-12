@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 1.0.x   | Yes       |
+| 1.x     | Yes       |
 | < 1.0.0 | No        |
 
 ## Reporting a Vulnerability
@@ -33,5 +33,5 @@ Expobot is designed to keep your credentials and selected text under your contro
 - **No telemetry or third-party proxy**: Selected text is sent only to the AI provider you explicitly configure:
   - **Gemini API**: Direct HTTPS requests to Google's Gemini API.
   - **Ollama / Local**: Requests stay on `http://localhost:11434/v1` (or the custom OpenAI-compatible base URL you configure), with no API key required for local Ollama.
-- **Renderer isolation**: The floating overlay runs with `contextIsolation: true`, `nodeIntegration: false`, a strict Content Security Policy, and an XSS-safe markdown renderer that strips unsafe HTML and `javascript:` URLs.
-- **Clipboard & Unix socket**: On Linux/macOS, the trigger socket (`/tmp/ai-explainer.sock`) only accepts local trigger commands (`trigger`, `show`, `toggle`) and does not execute arbitrary code. On Windows/macOS, selection capture restores your previous clipboard contents after reading the highlighted text.
+- **Renderer isolation**: The floating overlay runs with `contextIsolation: true`, `nodeIntegration: false`, a strict Content Security Policy, an XSS-safe markdown renderer that strips unsafe HTML and `javascript:` URLs, and an external-link allowlist (`aistudio.google.com`, `ollama.com`).
+- **Clipboard & Unix socket**: During onboarding, clipboard key detection only surfaces masked keys matching the Gemini key format (`AIza...`) and never exposes unrelated clipboard contents. On Linux/macOS, the trigger socket (`/tmp/ai-explainer.sock`) only accepts local trigger commands (`trigger`, `show`, `toggle`, `quit`) and does not execute arbitrary code. On Windows/macOS, selection capture restores your previous clipboard contents after reading the highlighted text.

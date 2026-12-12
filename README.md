@@ -10,100 +10,102 @@ A lightweight, floating curved liquid-glass desktop overlay that instantly expla
 
 ## Features
 
-- **Instant Selection Explanations**: Highlight text in any app and trigger Expobot with a single shortcut to get a streaming explanation right next to your cursor.
-- **Dual AI Providers**:
-  - **Google Gemini API**: Streaming Interactions API with multi-turn context chaining and automatic `503` high-demand fallback.
-  - **Ollama / OpenAI-Compatible Local Models**: Run 100% locally via `http://localhost:11434/v1` with zero API key required, or point at any OpenAI-compatible endpoint (OpenRouter, Groq, LM Studio, etc.).
+- **Instant Selection Explanations**: Highlight text in any app and press a shortcut to stream a clear explanation right beside what you're reading.
+- **2-Click First-Time Setup**:
+  - **Google Gemini (Free API)**: Open Google AI Studio straight from the Welcome screen, copy your key, and click **Use & Connect** when Expobot detects it on your clipboard — with live connection verification and automatic `503` high-demand fallback.
+  - **Ollama / Local Offline AI**: Automatically detects local Ollama (`http://localhost:11434/api/tags`), lists your installed models, and connects in one click with zero API keys (also supports OpenRouter, Groq, LM Studio, or any OpenAI-compatible server).
 - **Explainer Styles**: Switch between **Concise**, **Detailed**, **Simple (ELI5)**, and **Code & Technical** right from inline Settings.
-- **Curved Liquid-Glass UI**: Frosted concentric glass card with **Dark**, **Light**, and **System** appearance modes, GPU-only `transform`/`opacity` motion, and full `prefers-reduced-motion` support.
-- **Multi-Turn Follow-Ups & Refinement Chips**: Ask follow-up questions in the same context or click **Simpler**, **Example**, or **Key point** for one-tap refinements.
-- **Cross-Platform**: Native platform adapters for **Linux (GNOME Wayland & X11)**, **Windows**, and **macOS**.
-- **Privacy & Security First**: API keys stay local (`0600` permissions in Electron's `userData/config.json` or via `GEMINI_API_KEY`), with strict CSP and XSS-safe markdown rendering.
+- **Curved Liquid-Glass UI**: Concentric frosted glass card with **Dark**, **Light**, and **System** appearance modes, GPU-only `transform`/`opacity` motion, and full `prefers-reduced-motion` support.
+- **Multi-Turn Follow-Ups & Refinement Chips**: Ask follow-up questions in the same context or tap **Simpler**, **Example**, or **Key point** for one-click refinements.
+- **Start on Login**: Toggle **Start on login** in Settings or the System Tray to launch Expobot silently in the background (`--hidden`) when your PC starts.
+- **Cross-Platform**: Native platform adapters and automated releases for **Linux (GNOME Wayland & X11)**, **Windows**, and **macOS**.
+- **Privacy & Security First**: Keys stay local (`0600` permissions in `userData/config.json` or via `GEMINI_API_KEY`), strict CSP, allowlisted external links, and XSS-safe markdown rendering.
 
 ---
 
 ## Quick Start
 
-### Prerequisites
+### Option 1: Download Ready-to-Run Installers (Recommended)
 
+Grab the latest build for your OS from [**GitHub Releases**](https://github.com/NikhilDasari6/expobot/releases):
+
+- **Windows**: `Expobot.Setup.<version>.exe` (installer) or `Expobot.<version>.exe` (portable)
+- **Linux**: `Expobot-<version>.AppImage` or `expobot_<version>_amd64.deb`
+- **macOS**: `Expobot-<version>-arm64.dmg`
+
+On first launch, Expobot opens a short **Welcome & Quick Setup** screen to connect a free Gemini API key (in 2 clicks) or auto-detect local Ollama (in 1 click).
+
+### Option 2: Run from Source
+
+**Prerequisites:**
 - **Node.js** v20+ (v22 recommended) and **npm**
 - **Linux (Wayland)**: `wl-clipboard` (`wl-paste`) for reading the primary selection and clipboard
-
-### Install & Launch
 
 ```bash
 git clone https://github.com/NikhilDasari6/expobot.git
 cd expobot
 npm install
-```
 
-Launch Expobot:
+# If your version of npm blocks postinstall scripts (npm 11+), approve Electron:
+npm install-scripts approve electron
 
-```bash
-# Windows, macOS, and Linux (X11 / XWayland)
+# Launch (Windows, macOS, and Linux X11 / XWayland)
 npm start
 
-# Linux native Wayland (Ozone)
+# Launch on Linux native Wayland (Ozone)
 npm run start:wayland
 ```
 
-> Pass `--hidden` (e.g., `npx electron . --hidden`) to start silently in the system tray.
+> Pass `--hidden` (e.g., `npx electron . --hidden`) to start silently in the system tray, or enable **Start on login** in Settings.
 
-### Option A: Google Gemini API
+---
 
-1. Get an API key from [Google AI Studio](https://aistudio.google.com/).
-2. Configure it either by:
-   - Exporting `GEMINI_API_KEY="your-key"` before starting Expobot, **or**
-   - Opening inline **Settings** inside the overlay, selecting **Gemini API**, pasting your key, choosing a model (e.g. `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-4-neon`), and clicking **Save**.
+## AI Provider Setup
 
-### Option B: Local Ollama (Private & Free)
+### Google Gemini API (Free Tier Available)
+1. Click **Quick setup** on the Welcome screen (or **Get free key ↗** in Settings) to open [Google AI Studio](https://aistudio.google.com/apikey).
+2. Create and copy your API key, then switch back to Expobot and click **Use & Connect** (or paste it manually).
+3. Available models: `gemini-4-hydrogen` (default), `gemini-3.5-flash-lite` (fast + automatic fallback), `gemini-3.1-flash-lite`, and `gemini-4-neon`.
+4. Alternatively, export `GEMINI_API_KEY="your-key"` before starting Expobot to avoid saving the key to disk.
 
-1. Install [Ollama](https://ollama.com/) and pull a model:
-
+### Local Ollama (100% Offline & Free)
+1. Install [Ollama](https://ollama.com/), pull a model, and start the server:
    ```bash
    ollama pull llama3.2
    ollama serve
    ```
-
-2. Open inline **Settings** inside Expobot and switch the provider segmented pill to **Ollama / Local**.
-3. Confirm the Base URL (`http://localhost:11434/v1`) and model name (e.g., `llama3.2`, `qwen2.5:3b`, `gemma3:4b`), leave the optional API key blank, and click **Save**.
+2. In Expobot's **Quick setup** (or **Settings**), select **Ollama (Offline)** — Expobot automatically discovers your installed local models and connects with zero API keys.
 
 ---
 
 ## Platform Usage & Shortcuts
 
 ### Linux (GNOME Wayland)
+Wayland prevents unfocused apps from capturing global shortcuts directly. Bind a native GNOME custom shortcut to `bin/trigger.sh`:
 
-Wayland intentionally prevents unfocused apps from capturing global keyboard shortcuts. Bind a native GNOME custom shortcut to `bin/trigger.sh`:
-
-1. Ensure `wl-clipboard` is installed (`sudo apt install wl-clipboard` / `sudo dnf install wl-clipboard`).
-2. Open **Settings → Keyboard → Keyboard Shortcuts → View and Customize Shortcuts → Custom Shortcuts**.
-3. Click **+** to add a shortcut:
+1. Install `wl-clipboard` (`sudo apt install wl-clipboard` / `sudo dnf install wl-clipboard` / `sudo pacman -S wl-clipboard`).
+2. Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → +**:
    - **Name**: `Expobot`
    - **Command**: `/path/to/expobot/bin/trigger.sh`
    - **Shortcut**: e.g. `Ctrl+Shift+E` (or `Super+E`)
-4. Highlight text in any window and press your shortcut.
-
-`bin/trigger.sh` sends a lightweight trigger over `/tmp/ai-explainer.sock` to the running Expobot instance, which reads the Wayland primary selection via `wl-paste --primary --no-newline` (falling back to the clipboard).
+3. Highlight text anywhere and press your shortcut.
 
 Supported `bin/trigger.sh` commands:
-- `bin/trigger.sh` (or `bin/trigger.sh trigger`) — capture selection and explain
+- `bin/trigger.sh` (or `trigger`) — capture selection and explain
 - `bin/trigger.sh show` — show the overlay without re-capturing
 - `bin/trigger.sh toggle` — hide if visible, otherwise capture and explain
 
 ### Linux (X11)
-
-Expobot registers the global shortcut (`Ctrl+Shift+E` by default, configurable in Settings) directly and reads the X11 selection/clipboard automatically.
+Registers the global shortcut (`Ctrl+Shift+E` by default) directly and reads the X11 primary selection/clipboard automatically.
 
 ### Windows
-
 - **Default Shortcut**: `Ctrl+Shift+E` (configurable in Settings).
-- **How it works**: `WindowsAdapter` saves your current clipboard, sends `Ctrl+C` via PowerShell (`System.Windows.Forms.SendKeys`), reads the highlighted text, and restores your previous clipboard contents automatically.
+- **Selection Capture**: Saves your clipboard, sends `Ctrl+C` via PowerShell (`System.Windows.Forms.SendKeys`), reads the highlighted text, and restores your previous clipboard automatically.
+- **Auto-Start**: Managed via native Windows Login Items when **Start on login** is enabled.
 
 ### macOS
-
 - **Default Shortcut**: `Cmd+Shift+E` (configurable in Settings).
-- **Accessibility Permission**: On first use, grant Accessibility permission to Expobot (or your terminal when running from source) in **System Settings → Privacy & Security → Accessibility** so `MacOSAdapter` can trigger `Cmd+C` via `osascript` / System Events. Your previous clipboard contents are automatically restored.
+- **Accessibility Permission**: On first use, allow Expobot in **System Settings → Privacy & Security → Accessibility** so `MacOSAdapter` can copy highlighted text via `osascript` and restore your previous clipboard.
 
 ---
 
@@ -112,11 +114,12 @@ Expobot registers the global shortcut (`Ctrl+Shift+E` by default, configurable i
 | Control | Action |
 | ------- | ------ |
 | **Esc** or click outside | Hides the overlay (unless **Pinned**) |
-| **Pin** button | Keeps the overlay open while you interact with other windows |
-| **Copy** button | Copies the current explanation to the clipboard |
-| **Refinement chips** | One-click *Simpler*, *Example*, or *Key point* follow-ups |
-| **Follow-up bar** | Ask custom follow-up questions in the active conversation |
-| **Settings** button | Switch AI provider, model, explainer style, appearance theme, and shortcut |
+| **Pin** button | Keeps the overlay floating on top while you work in other apps |
+| **Copy** button | Copies the latest explanation to the clipboard |
+| **Refinement chips** | One-tap *Simpler*, *Example*, or *Key point* follow-ups |
+| **Follow-up bar** | Ask custom follow-up questions in the same conversation |
+| **Settings** button | Switch AI provider, model, style, Dark/Light/System theme, shortcut, and Start on login |
+| **System Tray** | Explain Selection, Show Overlay, Welcome Guide, Settings, Start on login, Quit |
 
 ---
 
@@ -126,19 +129,20 @@ Expobot registers the global shortcut (`Ctrl+Shift+E` by default, configurable i
 expobot/
 ├── src/
 │   ├── main/
-│   │   ├── index.js        # Electron lifecycle, BrowserWindow, tray, IPC & Unix trigger socket
+│   │   ├── index.js        # Electron lifecycle, overlay window, tray, IPC & Unix trigger socket
 │   │   ├── platform.js     # OS adapters (LinuxWayland, LinuxX11, Windows, macOS)
-│   │   ├── gemini.js       # Streaming Gemini Interactions API & Ollama/OpenAI-compatible client
+│   │   ├── autostart.js    # Cross-platform Start on login (XDG .desktop & Electron Login Items)
+│   │   ├── gemini.js       # Streaming Gemini Interactions API, Ollama client & connection checks
 │   │   ├── config.js       # Persistent local config (0600 permissions) & key masking
 │   │   └── preload.js      # Sandboxed contextBridge IPC API
 │   └── renderer/
-│       ├── index.html      # Strict-CSP floating card shell
+│       ├── index.html      # Strict-CSP floating card (Welcome, Setup Wizard, Main & Settings)
 │       ├── styles.css      # Curved liquid-glass design system (Dark / Light / System themes)
-│       ├── app.js          # Overlay UI state, streaming renderer, inline Settings & theme sync
-│       └── markdown.js     # Zero-dependency XSS-safe markdown parser
+│       ├── app.js          # Overlay UI state, onboarding wizard, streaming & theme sync
+│       └── markdown.js     # Zero-dependency XSS-safe markdown renderer
 ├── assets/
 │   ├── icon.svg            # Vector curved glass Expobot icon
-│   └── icon.png            # 256×256 app & window icon
+│   └── icon.png            # 512×512 app & installer icon
 ├── bin/
 │   └── trigger.sh          # Unix socket trigger helper for Linux / GNOME Wayland shortcuts
 └── tests/                  # Zero-dependency Node unit test suite (node:test)
@@ -149,11 +153,14 @@ expobot/
 ## Development, Testing & Packaging
 
 ```bash
-# Run syntax validation across all main, renderer, and test JS files
+# Check JS syntax across all main & renderer files
 npm run lint:syntax
 
 # Run the unit test suite (Node built-in test runner)
 npm test
+
+# Run with diagnostic logs enabled
+EXPOBOT_DEBUG=1 npm start
 
 # Build distributable packages with electron-builder (outputs to dist/)
 npm run build:linux   # AppImage + .deb
