@@ -2,6 +2,10 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.2.2 — Automatic Legacy Shortcut Migration
+- **Automatic config migration**: Added `configVersion: 2` in `src/main/config.js` so existing v1.0–v1.2.0 installations automatically migrate the legacy `CommandOrControl+Shift+E` default shortcut to `Alt+Shift+E` on first launch while preserving custom user shortcuts.
+- **Tests**: Added unit test coverage in `tests/config.test.js` for legacy shortcut migration and preserving explicit user shortcuts (35/35 tests passing).
+
 ## v1.2.1 — Reliable Windows Selection Capture & Browser-Safe Default Shortcut
 - **Reliable Windows selection capture**: Replaced per-trigger `PowerShell SendKeys` with a pre-warmed `user32.dll` helper that waits for and releases shortcut modifier keys (`Shift`/`Alt`/`Win`) before sending a clean `Ctrl+C`, verifies clipboard updates via `GetClipboardSequenceNumber()`, and restores the previous clipboard without falling back to stale clipboard text.
 - **Browser-safe default shortcut**: Switched the default shortcut from `Ctrl+Shift+E` to `Alt+Shift+E` across config, Welcome guide, Settings UI, and README to avoid collisions with Chrome, Edge, Firefox, and VS Code shortcuts.
