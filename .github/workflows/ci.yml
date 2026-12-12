@@ -36,3 +36,15 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Run Windows Electron end-to-end smoke test
+        if: matrix.os == 'windows-latest'
+        env:
+          EXPOBOT_SMOKE_TEST: "1"
+        run: npx electron . --disable-gpu
+
+      - name: Verify Windows installer build
+        if: matrix.os == 'windows-latest'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run build:win

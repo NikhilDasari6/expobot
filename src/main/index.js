@@ -751,6 +751,66 @@ function registerIpcHandlers() {
   });
 }
 
+async function runSmokeTest() {
+  try {
+    await ensureWindowReady();
+    await showOverlay({ openSettings: false });
+
+    const cursor = platform.getCursorPosition();
+    if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
+      throw new Error(`Invalid cursor position: ${JSON.stringify(cursor)}`);
+    }
+
+    const selected = await platform.getSelectedText();
+    if (typeof selected !== 'string') {
+      throw new Error(`getSelectedText did not return a string: ${typeof selected}`);
+    }
+
+    const rendererReport = await mainWindow.webContents.executeJavaScript(`
+      (async () => {
+        if (!window.explainer) throw new Error('window.explainer bridge missing');
+        const settings = await window.explainer.getSettings();
+        if (!settings || !Array.isArray(settings.models) || settings.models.length === 0) {
+          throw new Error('getSettings returned invalid models');
+        }
+        if (!Array.isArray(settings.styles) || settings.styles.length === 0) {
+          throw new Error('getSettings returned invalid styles');
+        }
+        const pinOn = await window.explainer.setPinned(true);
+        const pinOff = await window.explainer.setPinned(false);
+        if (!pinOn.pinned || pinOff.pinned) throw new Error('setPinned failed');
+        const resizeRes = await window.explainer.resizeWindow(340);
+        if (!resizeRes || !resizeRes.ok) throw new Error('resizeWindow failed');
+        const copyRes = await window.explainer.copyText('expobot-smoke-ok');
+        if (!copyRes || !copyRes.ok) throw new Error('copyText failed');
+        const saveRes = await window.explainer.saveSettings({ theme: 'light', autoStart: false });
+        if (!saveRes || !saveRes.ok) throw new Error('saveSettings failed: ' + (saveRes && saveRes.error));
+        return {
+          platform: settings.platform,
+          provider: settings.provider,
+          models: settings.models.length,
+          styles: settings.styles.length,
+          title: document.title,
+          cardVisible: Boolean(document.getElementById('card'))
+        };
+      })()
+    `);
+
+    const clipCheck = clipboard.readText();
+    if (clipCheck !== 'expobot-smoke-ok') {
+      throw new Error(`Clipboard copy verification failed: got "${clipCheck}"`);
+    }
+
+    console.log('[smoke] PASS:', JSON.stringify({ ...rendererReport, cursor }));
+    isQuitting = true;
+    app.exit(0);
+  } catch (err) {
+    console.error('[smoke] FAIL:', err);
+    isQuitting = true;
+    app.exit(1);
+  }
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -782,12 +842,20 @@ if (!gotSingleInstanceLock) {
         console.log('[expobot] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
       }
 
+      if (process.env.EXPOBOT_SMOKE_TEST === '1') {
+        await runSmokeTest();
+        return;
+      }
+
       if (!startHidden) {
         await showOverlay({ openSettings: !isProviderReady(currentConfig) });
       }
     })
     .catch((err) => {
       console.error('[expobot] Startup failed:', err);
+      if (process.env.EXPOBOT_SMOKE_TEST === '1') {
+        app.exit(1);
+      }
     });
 
   app.on('window-all-closed', (event) => {
