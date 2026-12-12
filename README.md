@@ -46,9 +46,6 @@ git clone https://github.com/NikhilDasari6/expobot.git
 cd expobot
 npm install
 
-# If your version of npm blocks postinstall scripts (npm 11+), approve Electron:
-npm install-scripts approve electron
-
 # Launch (Windows, macOS, and Linux X11 / XWayland)
 npm start
 

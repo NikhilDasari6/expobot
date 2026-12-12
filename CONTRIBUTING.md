@@ -20,8 +20,6 @@ Please note that this project follows our [Code of Conduct](CODE_OF_CONDUCT.md).
    git clone https://github.com/<your-username>/expobot.git
    cd expobot
    npm install
-   # If npm 11+ blocks postinstall scripts, approve Electron:
-   npm install-scripts approve electron
    ```
 
 2. Run the app locally:
