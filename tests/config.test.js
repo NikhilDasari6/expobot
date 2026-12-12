@@ -144,3 +144,42 @@ test('isProviderReady handles Gemini key requirements and keyless Ollama', () =>
     }
   }
 });
+
+test('loadConfig migrates legacy CommandOrControl+Shift+E shortcut to Alt+Shift+E once', () => {
+  withTempConfigPath((configPath) => {
+    // Legacy v1.2.0 config (no configVersion) using old default shortcut.
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        provider: 'gemini',
+        shortcut: 'CommandOrControl+Shift+E',
+        hasCompletedOnboarding: true,
+      }),
+      'utf8'
+    );
+
+    const migrated = loadConfig(configPath);
+    assert.equal(migrated.shortcut, 'Alt+Shift+E');
+    assert.equal(migrated.configVersion, 2);
+
+    // Persisted on disk so future loads know migration already ran.
+    const onDisk = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.equal(onDisk.shortcut, 'Alt+Shift+E');
+    assert.equal(onDisk.configVersion, 2);
+
+    // If a user explicitly chooses CommandOrControl+Shift+E later, keep their choice.
+    const custom = saveConfig({ shortcut: 'CommandOrControl+Shift+E' }, configPath);
+    assert.equal(custom.shortcut, 'CommandOrControl+Shift+E');
+    assert.equal(loadConfig(configPath).shortcut, 'CommandOrControl+Shift+E');
+  });
+
+  withTempConfigPath((configPath) => {
+    // Legacy config with a custom user shortcut should not be overwritten.
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({ shortcut: 'Ctrl+Alt+X' }),
+      'utf8'
+    );
+    assert.equal(loadConfig(configPath).shortcut, 'Ctrl+Alt+X');
+  });
+});

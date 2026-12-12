@@ -7,7 +7,11 @@ const VALID_PROVIDERS = new Set(['gemini', 'ollama']);
 const VALID_STYLES = new Set(['concise', 'detailed', 'eli5', 'code']);
 const VALID_THEMES = new Set(['dark', 'light', 'system']);
 
+const CONFIG_VERSION = 2;
+const LEGACY_DEFAULT_SHORTCUT = 'CommandOrControl+Shift+E';
+
 const DEFAULT_CONFIG = Object.freeze({
+  configVersion: CONFIG_VERSION,
   provider: 'gemini',
   apiKey: '',
   model: 'gemini-4-hydrogen',
@@ -61,7 +65,23 @@ function loadConfig(customPath) {
       ? stored.theme.trim()
       : DEFAULT_CONFIG.theme;
 
-  return {
+  const storedVersion =
+    typeof stored.configVersion === 'number' && Number.isFinite(stored.configVersion)
+      ? stored.configVersion
+      : 1;
+
+  const rawShortcut =
+    typeof stored.shortcut === 'string' && stored.shortcut.trim()
+      ? stored.shortcut.trim()
+      : DEFAULT_CONFIG.shortcut;
+
+  const shouldMigrateLegacyShortcut =
+    storedVersion < CONFIG_VERSION && rawShortcut === LEGACY_DEFAULT_SHORTCUT;
+
+  const shortcut = shouldMigrateLegacyShortcut ? DEFAULT_CONFIG.shortcut : rawShortcut;
+
+  const resolved = {
+    configVersion: CONFIG_VERSION,
     provider,
     apiKey: typeof stored.apiKey === 'string' ? stored.apiKey : DEFAULT_CONFIG.apiKey,
     model:
@@ -78,16 +98,26 @@ function loadConfig(customPath) {
         : DEFAULT_CONFIG.ollamaModel,
     style,
     theme,
-    shortcut:
-      typeof stored.shortcut === 'string' && stored.shortcut.trim()
-        ? stored.shortcut.trim()
-        : DEFAULT_CONFIG.shortcut,
+    shortcut,
     autoStart: typeof stored.autoStart === 'boolean' ? stored.autoStart : DEFAULT_CONFIG.autoStart,
     hasCompletedOnboarding:
       typeof stored.hasCompletedOnboarding === 'boolean'
         ? stored.hasCompletedOnboarding
         : DEFAULT_CONFIG.hasCompletedOnboarding,
   };
+
+  if (shouldMigrateLegacyShortcut && fs.existsSync(configPath)) {
+    try {
+      fs.writeFileSync(configPath, JSON.stringify(resolved, null, 2) + '\n', {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+    } catch (_) {
+      // Ignore write errors during opportunistic migration.
+    }
+  }
+
+  return resolved;
 }
 
 function saveConfig(partial, customPath) {
