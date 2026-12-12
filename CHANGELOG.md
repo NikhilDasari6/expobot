@@ -2,6 +2,10 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.1.1 — Cross-Platform Release & Windows E2E Verification
+- **Windows Electron E2E smoke test**: Added `EXPOBOT_SMOKE_TEST=1` verification mode in `src/main/index.js` and wired real Windows Electron runtime + `.exe` installer verification into `.github/workflows/ci.yml`.
+- **Cross-platform packaging fixes**: Added `--publish never` to `electron-builder` scripts, upgraded `assets/icon.png` to `512x512` for macOS `.dmg`, added author email in `package.json` for Linux `.deb`, and fixed Windows path separators in `tests/autostart.test.js`.
+
 ## v1.1.0 — Auto-Start on Login
 - **Cross-platform auto-start (`src/main/autostart.js`)**: Launches Expobot silently (`--hidden`) on login via XDG `~/.config/autostart/expobot.desktop` on Linux (AppImage, packaged, and dev modes) and `app.setLoginItemSettings` on Windows and macOS.
 - **Settings & Tray toggle**: Added a curved pill **Start on login** switch in Settings (Dark & Light glass themes) and a synced checkbox in the System Tray menu.
