@@ -60,25 +60,34 @@ function normalizeSelection(raw) {
   return trimmed.length > 0 ? trimmed : '';
 }
 
-function readClipboardTextSafe(type) {
+async function readClipboardTextSafe(type) {
   const cb = getClipboard();
-  if (!cb || typeof cb.readText !== 'function') {
+  if (!cb) {
     return '';
   }
   try {
-    return type ? cb.readText(type) : cb.readText();
+    let result;
+    if (type === 'selection' && cb.selection && typeof cb.selection.readText === 'function') {
+      result = cb.selection.readText();
+    } else if (typeof cb.readText === 'function') {
+      result = type ? cb.readText(type) : cb.readText();
+    } else {
+      return '';
+    }
+    const text = await Promise.resolve(result);
+    return typeof text === 'string' ? text : '';
   } catch (_) {
     return '';
   }
 }
 
-function writeClipboardTextSafe(text) {
+async function writeClipboardTextSafe(text) {
   const cb = getClipboard();
   if (!cb || typeof cb.writeText !== 'function') {
     return;
   }
   try {
-    cb.writeText(typeof text === 'string' ? text : '');
+    await Promise.resolve(cb.writeText(typeof text === 'string' ? text : ''));
   } catch (_) {
     // Ignore clipboard write errors.
   }
@@ -152,12 +161,12 @@ class LinuxWaylandAdapter {
     }
 
     // 3. Fallback to Electron clipboard API
-    const electronSelection = normalizeSelection(readClipboardTextSafe('selection'));
+    const electronSelection = normalizeSelection(await readClipboardTextSafe('selection'));
     if (electronSelection) {
       return electronSelection;
     }
 
-    return normalizeSelection(readClipboardTextSafe());
+    return normalizeSelection(await readClipboardTextSafe());
   }
 
   getCursorPosition() {
@@ -190,7 +199,7 @@ class LinuxX11Adapter {
   }
 
   async getSelectedText() {
-    const electronSelection = normalizeSelection(readClipboardTextSafe('selection'));
+    const electronSelection = normalizeSelection(await readClipboardTextSafe('selection'));
     if (electronSelection) {
       return electronSelection;
     }
@@ -202,7 +211,7 @@ class LinuxX11Adapter {
       return xclipPrimary;
     }
 
-    return normalizeSelection(readClipboardTextSafe());
+    return normalizeSelection(await readClipboardTextSafe());
   }
 
   getCursorPosition() {
@@ -468,7 +477,7 @@ class WindowsAdapter {
   }
 
   async getSelectedText() {
-    const previous = readClipboardTextSafe();
+    const previous = await readClipboardTextSafe();
     const status = await this._requestCopy();
 
     if (status !== 'CHANGED') {
@@ -477,9 +486,9 @@ class WindowsAdapter {
 
     await delay(15);
 
-    const current = readClipboardTextSafe();
+    const current = await readClipboardTextSafe();
     if (current !== previous) {
-      writeClipboardTextSafe(previous);
+      await writeClipboardTextSafe(previous);
     }
 
     return normalizeSelection(current);
@@ -516,7 +525,7 @@ class MacOSAdapter {
   }
 
   async getSelectedText() {
-    const previous = readClipboardTextSafe();
+    const previous = await readClipboardTextSafe();
 
     await runCommandText(
       'osascript',
@@ -526,9 +535,9 @@ class MacOSAdapter {
 
     await delay(CLIPBOARD_SETTLE_MS);
 
-    const current = readClipboardTextSafe();
+    const current = await readClipboardTextSafe();
     if (current !== previous) {
-      writeClipboardTextSafe(previous);
+      await writeClipboardTextSafe(previous);
     }
 
     return normalizeSelection(current);
@@ -549,7 +558,7 @@ class DefaultAdapter {
   }
 
   async getSelectedText() {
-    return normalizeSelection(readClipboardTextSafe());
+    return normalizeSelection(await readClipboardTextSafe());
   }
 
   getCursorPosition() {

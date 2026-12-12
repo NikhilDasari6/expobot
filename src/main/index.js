@@ -746,8 +746,10 @@ function registerIpcHandlers() {
     return { pinned: isPinned };
   });
 
-  ipcMain.handle('explainer:copy-text', (_event, text) => {
-    clipboard.writeText(typeof text === 'string' ? text : String(text || ''));
+  ipcMain.handle('explainer:copy-text', async (_event, text) => {
+    await Promise.resolve(
+      clipboard.writeText(typeof text === 'string' ? text : String(text || ''))
+    );
     return { ok: true };
   });
 
@@ -796,9 +798,9 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('explainer:detect-clipboard-key', () => {
+  ipcMain.handle('explainer:detect-clipboard-key', async () => {
     try {
-      const raw = (clipboard.readText() || '').trim();
+      const raw = String((await Promise.resolve(clipboard.readText())) || '').trim();
       if (isLikelyGeminiApiKey(raw)) {
         return { detected: true, masked: maskApiKey(raw) };
       }
@@ -810,7 +812,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('explainer:apply-clipboard-key', async () => {
     try {
-      const raw = (clipboard.readText() || '').trim();
+      const raw = String((await Promise.resolve(clipboard.readText())) || '').trim();
       if (!isLikelyGeminiApiKey(raw)) {
         return { ok: false, error: 'No Gemini API key found on your clipboard.' };
       }
@@ -912,7 +914,7 @@ async function runSmokeTest() {
       })()
     `);
 
-    const clipCheck = clipboard.readText();
+    const clipCheck = await Promise.resolve(clipboard.readText());
     if (clipCheck !== 'expobot-smoke-ok') {
       throw new Error(`Clipboard copy verification failed: got "${clipCheck}"`);
     }
