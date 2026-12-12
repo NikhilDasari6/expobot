@@ -1,6 +1,6 @@
 {
   "name": "expobot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Floating curved liquid-glass AI text explainer powered by Electron, Gemini, and local Ollama",
   "main": "src/main/index.js",
   "license": "MIT",
@@ -17,7 +17,7 @@
     "start": "electron .",
     "start:wayland": "electron . --enable-features=UseOzonePlatform --ozone-platform=wayland",
     "test": "node --test tests/*.test.js",
-    "lint:syntax": "node --check src/main/index.js src/main/preload.js src/main/config.js src/main/platform.js src/main/gemini.js src/renderer/app.js src/renderer/markdown.js",
+    "lint:syntax": "node --check src/main/index.js src/main/preload.js src/main/config.js src/main/platform.js src/main/autostart.js src/main/gemini.js src/renderer/app.js src/renderer/markdown.js",
     "build:linux": "electron-builder --linux",
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac"

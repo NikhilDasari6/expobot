@@ -62,6 +62,7 @@
       styles: DEFAULT_STYLES.slice(),
       theme: 'dark',
       shortcut: 'CommandOrControl+Shift+E',
+      autoStart: false,
       isWayland: true,
       platform: 'linux'
     };
@@ -146,6 +147,7 @@
             mockSettings.theme = next.theme;
           }
           if (next.shortcut) mockSettings.shortcut = next.shortcut;
+          if (typeof next.autoStart === 'boolean') mockSettings.autoStart = next.autoStart;
           mockSettings.isReady = mockIsReady();
         }
         return { ok: true };
@@ -281,6 +283,7 @@
     themeSegmented: document.getElementById('themeSegmented'),
     shortcutInput: document.getElementById('shortcutInput'),
     waylandHint: document.getElementById('waylandHint'),
+    autoStartSwitch: document.getElementById('autoStartSwitch'),
     settingsStatus: document.getElementById('settingsStatus'),
     cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn')
@@ -300,6 +303,7 @@
     activeThemeChoice: 'dark',
     formProvider: 'gemini',
     formTheme: 'dark',
+    formAutoStart: false,
     settings: {
       provider: 'gemini',
       apiKeyMasked: '',
@@ -313,6 +317,7 @@
       styles: DEFAULT_STYLES.slice(),
       theme: 'dark',
       shortcut: 'CommandOrControl+Shift+E',
+      autoStart: false,
       isWayland: true,
       platform: 'linux'
     },
@@ -563,6 +568,7 @@
           styles: Array.isArray(data.styles) && data.styles.length ? data.styles : DEFAULT_STYLES.slice(),
           theme: normalizeTheme(data.theme),
           shortcut: data.shortcut || 'CommandOrControl+Shift+E',
+          autoStart: Boolean(data.autoStart),
           isWayland: data.isWayland !== false,
           platform: data.platform || 'linux'
         };
@@ -640,6 +646,10 @@
 
     els.shortcutInput.value = state.settings.shortcut || 'CommandOrControl+Shift+E';
     els.waylandHint.hidden = !state.settings.isWayland;
+    state.formAutoStart = Boolean(state.settings.autoStart);
+    if (els.autoStartSwitch) {
+      els.autoStartSwitch.setAttribute('aria-checked', String(state.formAutoStart));
+    }
     scheduleResize();
   }
 
@@ -981,6 +991,13 @@
   bindKeyToggle(els.apiKeyInput, els.toggleKeyBtn);
   bindKeyToggle(els.ollamaApiKeyInput, els.toggleOllamaKeyBtn);
 
+  if (els.autoStartSwitch) {
+    els.autoStartSwitch.addEventListener('click', function () {
+      state.formAutoStart = !state.formAutoStart;
+      els.autoStartSwitch.setAttribute('aria-checked', String(state.formAutoStart));
+    });
+  }
+
   els.cancelSettingsBtn.addEventListener('click', function () {
     setView('main');
   });
@@ -998,7 +1015,8 @@
       ollamaModel: els.ollamaModelInput.value.trim() || DEFAULT_OLLAMA_MODEL,
       style: els.styleSelect.value || 'concise',
       theme: state.formTheme,
-      shortcut: els.shortcutInput.value.trim() || 'CommandOrControl+Shift+E'
+      shortcut: els.shortcutInput.value.trim() || 'CommandOrControl+Shift+E',
+      autoStart: Boolean(state.formAutoStart)
     };
     const rawKey = (
       state.formProvider === 'ollama'

@@ -2,6 +2,11 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.1.0 — Auto-Start on Login
+- **Cross-platform auto-start (`src/main/autostart.js`)**: Launches Expobot silently (`--hidden`) on login via XDG `~/.config/autostart/expobot.desktop` on Linux (AppImage, packaged, and dev modes) and `app.setLoginItemSettings` on Windows and macOS.
+- **Settings & Tray toggle**: Added a curved pill **Start on login** switch in Settings (Dark & Light glass themes) and a synced checkbox in the System Tray menu.
+- **Unit tests**: Added `tests/autostart.test.js` covering Linux XDG `.desktop` generation/removal and Windows/macOS login item delegation (30/30 tests passing).
+
 ## v1.0.0 — Full Open-Source Cross-Platform Release
 - **Cross-platform OS adapters**: Completed `WindowsAdapter` (PowerShell `SendKeys` selection capture with automatic clipboard restore, `pop-up-menu` overlay level) and added `MacOSAdapter` (`osascript` System Events selection capture with clipboard restore, `floating` + all-workspaces overlay behavior) alongside `LinuxWaylandAdapter` and `LinuxX11Adapter`.
 - **Local Ollama & OpenAI-compatible provider**: Added full streaming support in `src/main/gemini.js` for local Ollama (`http://localhost:11434/v1/chat/completions`) and any OpenAI-compatible endpoint with optional Bearer API key, multi-turn conversation history, cancellation, and actionable connection errors.

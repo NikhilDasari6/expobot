@@ -23,6 +23,7 @@ const {
   maskApiKey,
 } = require('./config');
 const { createPlatformAdapter } = require('./platform');
+const { isAutoStartEnabled, setAutoStart } = require('./autostart');
 const { GeminiExplainer, AVAILABLE_MODELS, EXPLAINER_STYLES } = require('./gemini');
 
 // Avoid Nouveau VA-API errors and GPU compositing stalls on Linux transparent overlays
@@ -449,12 +450,8 @@ function registerTriggerShortcut(accelerator) {
   }
 }
 
-function setupTray() {
-  try {
-    tray = new Tray(createTrayIcon());
-    tray.setToolTip('Expobot');
-  } catch (err) {
-    console.warn('[expobot] Tray unavailable:', err.message);
+function updateTrayMenu() {
+  if (!tray || tray.isDestroyed()) {
     return;
   }
 
@@ -485,6 +482,21 @@ function setupTray() {
     },
     { type: 'separator' },
     {
+      label: 'Start on login',
+      type: 'checkbox',
+      checked: isAutoStartEnabled(),
+      click: (menuItem) => {
+        const res = setAutoStart(Boolean(menuItem.checked));
+        if (res.ok) {
+          currentConfig = saveConfig({ autoStart: res.enabled });
+        } else {
+          console.warn('[autostart] Toggle failed:', res.error);
+        }
+        updateTrayMenu();
+      },
+    },
+    { type: 'separator' },
+    {
       label: 'Quit',
       click: () => {
         isQuitting = true;
@@ -494,6 +506,18 @@ function setupTray() {
   ]);
 
   tray.setContextMenu(contextMenu);
+}
+
+function setupTray() {
+  try {
+    tray = new Tray(createTrayIcon());
+    tray.setToolTip('Expobot');
+  } catch (err) {
+    console.warn('[expobot] Tray unavailable:', err.message);
+    return;
+  }
+
+  updateTrayMenu();
   tray.on('click', () => {
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
       hideOverlay();
@@ -603,6 +627,7 @@ function registerIpcHandlers() {
           : DEFAULT_STYLES,
       theme: currentConfig.theme,
       shortcut: currentConfig.shortcut,
+      autoStart: isAutoStartEnabled(),
       isWayland: Boolean(platform && platform.isWayland),
       platform: process.platform,
     };
@@ -618,6 +643,14 @@ function registerIpcHandlers() {
         if (res.error) {
           return { ok: false, error: `Invalid shortcut: ${res.error}` };
         }
+      }
+
+      if (payload && typeof payload.autoStart === 'boolean') {
+        const autoRes = setAutoStart(payload.autoStart);
+        if (!autoRes.ok) {
+          return { ok: false, error: autoRes.error || 'Could not update auto-start setting.' };
+        }
+        updateTrayMenu();
       }
 
       if (gemini) {

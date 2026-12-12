@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = Object.freeze({
   style: 'concise',
   theme: 'dark',
   shortcut: 'CommandOrControl+Shift+E',
+  autoStart: false,
 });
 
 function getConfigPath(customPath) {
@@ -78,6 +79,7 @@ function loadConfig(customPath) {
       typeof stored.shortcut === 'string' && stored.shortcut.trim()
         ? stored.shortcut.trim()
         : DEFAULT_CONFIG.shortcut,
+    autoStart: typeof stored.autoStart === 'boolean' ? stored.autoStart : DEFAULT_CONFIG.autoStart,
   };
 }
 
@@ -118,6 +120,10 @@ function saveConfig(partial, customPath) {
 
     if (typeof partial.shortcut === 'string' && partial.shortcut.trim().length > 0) {
       next.shortcut = partial.shortcut.trim();
+    }
+
+    if (typeof partial.autoStart === 'boolean') {
+      next.autoStart = partial.autoStart;
     }
   }
 
