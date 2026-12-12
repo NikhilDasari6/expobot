@@ -4,7 +4,7 @@
   "description": "Floating curved liquid-glass AI text explainer powered by Electron, Gemini, and local Ollama",
   "main": "src/main/index.js",
   "license": "MIT",
-  "author": "Nikhil Dasari",
+  "author": "Nikhil Dasari <NikhilDasari6@users.noreply.github.com>",
   "repository": {
     "type": "git",
     "url": "https://github.com/NikhilDasari6/expobot.git"

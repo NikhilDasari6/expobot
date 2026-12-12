@@ -22,11 +22,11 @@ function makeTempDir() {
 test('getLinuxAutostartDir respects XDG_CONFIG_HOME and falls back to ~/.config', () => {
   assert.equal(
     getLinuxAutostartDir({ env: { XDG_CONFIG_HOME: '/tmp/custom-xdg' }, homeDir: '/home/u' }),
-    '/tmp/custom-xdg/autostart'
+    path.join('/tmp/custom-xdg', 'autostart')
   );
   assert.equal(
     getLinuxAutostartDir({ env: {}, homeDir: '/home/u' }),
-    '/home/u/.config/autostart'
+    path.join('/home/u', '.config', 'autostart')
   );
 });
 
