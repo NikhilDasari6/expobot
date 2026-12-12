@@ -18,9 +18,9 @@
     "start:wayland": "electron . --enable-features=UseOzonePlatform --ozone-platform=wayland",
     "test": "node --test tests/*.test.js",
     "lint:syntax": "node --check src/main/index.js src/main/preload.js src/main/config.js src/main/platform.js src/main/autostart.js src/main/gemini.js src/renderer/app.js src/renderer/markdown.js",
-    "build:linux": "electron-builder --linux",
-    "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac"
+    "build:linux": "electron-builder --linux --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never"
   },
   "dependencies": {
     "@google/genai": "^3.8.0"
