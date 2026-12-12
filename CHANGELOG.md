@@ -2,6 +2,11 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.2.1 — Reliable Windows Selection Capture & Browser-Safe Default Shortcut
+- **Reliable Windows selection capture**: Replaced per-trigger `PowerShell SendKeys` with a pre-warmed `user32.dll` helper that waits for and releases shortcut modifier keys (`Shift`/`Alt`/`Win`) before sending a clean `Ctrl+C`, verifies clipboard updates via `GetClipboardSequenceNumber()`, and restores the previous clipboard without falling back to stale clipboard text.
+- **Browser-safe default shortcut**: Switched the default shortcut from `Ctrl+Shift+E` to `Alt+Shift+E` across config, Welcome guide, Settings UI, and README to avoid collisions with Chrome, Edge, Firefox, and VS Code shortcuts.
+- **Tests**: Added `WindowsAdapter.getSelectedText` unit test coverage for clipboard restoration and unchanged-clipboard handling (34/34 tests passing).
+
 ## v1.2.0 — First-Time Welcome Screen, 2-Click Setup Wizard & Production Cleanup
 - **First-time Welcome experience**: Added a curved liquid-glass Welcome view shown on first launch explaining what Expobot does, its main features, and where to start (also accessible anytime from the System Tray → *Welcome Guide*).
 - **Guided 2-Click Gemini Setup**: Opens Google AI Studio (`aistudio.google.com/apikey`) in the user's browser, auto-detects copied `AIza...` keys on return with a one-click **Use & Connect** pill, and verifies keys live before saving.
