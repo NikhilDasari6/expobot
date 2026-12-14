@@ -66,7 +66,6 @@ const INITIAL_WINDOW_HEIGHT = 260;
 const MIN_WINDOW_HEIGHT = 180;
 const MAX_WINDOW_HEIGHT = 560;
 const MAX_SELECTION_CHARS = 4000;
-const BLUR_GRACE_MS = 450;
 
 const DEFAULT_STYLES = [
   { id: 'concise', label: 'Concise' },
@@ -83,10 +82,28 @@ let platform = null;
 let gemini = null;
 let currentConfig = null;
 let registeredShortcut = null;
-let isPinned = false;
+let isPinned = true;
 let isQuitting = false;
-let lastShownAt = 0;
 let activeStreamId = 0;
+
+function applyPinnedState(win) {
+  if (!win || win.isDestroyed()) {
+    return;
+  }
+  try {
+    if (isPinned) {
+      win.setAlwaysOnTop(true, process.platform === 'win32' ? 'pop-up-menu' : 'floating');
+    } else {
+      win.setAlwaysOnTop(false);
+    }
+  } catch (_) {
+    try {
+      win.setAlwaysOnTop(Boolean(isPinned));
+    } catch (__) {
+      // Ignore unsupported always-on-top level.
+    }
+  }
+}
 
 function getExplainerConfig(cfg) {
   return {
@@ -200,16 +217,6 @@ function createOverlayWindow() {
 
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
 
-  win.on('blur', () => {
-    if (isPinned) {
-      return;
-    }
-    if (Date.now() - lastShownAt < BLUR_GRACE_MS) {
-      return;
-    }
-    hideOverlay();
-  });
-
   win.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
@@ -265,12 +272,13 @@ async function showOverlay(opts = {}) {
   await ensureWindowReady();
   positionWindowNearCursor();
   platform.configureOverlayWindow(mainWindow);
-  lastShownAt = Date.now();
+  applyPinnedState(mainWindow);
   mainWindow.show();
   mainWindow.focus();
   sendToRenderer('explainer:window-shown', {
     openSettings: Boolean(opts && opts.openSettings),
     openWelcome: Boolean(opts && opts.openWelcome),
+    pinned: isPinned,
   });
 }
 
@@ -742,6 +750,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('explainer:set-pinned', (_event, pinned) => {
     isPinned = Boolean(pinned);
+    applyPinnedState(mainWindow);
     sendToRenderer('explainer:pin-changed', { pinned: isPinned });
     return { pinned: isPinned };
   });

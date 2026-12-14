@@ -2,6 +2,10 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.2.3 — Sticky Overlay (Close Button Only), Electron 45 & Zero-Warning Install
+- **Close-button-only dismissal**: Removed `blur` auto-hide and overlay `Esc` dismissal so Expobot never disappears unexpectedly when clicked or unfocused — it stays open until you click the **Close (`✕`)** button. Repurposed the **Pin** button (enabled by default) to toggle `alwaysOnTop`.
+- **Electron 45 & zero-warning `npm install`**: Upgraded to Electron `45.7.0` with full async W3C `clipboard` API support (`src/main/platform.js`, `src/main/index.js`), moved `electron-builder` to on-demand `npx`, and added `allowScripts` + `.npmrc` for a 51-package, 0-warning, 0-vulnerability install.
+
 ## v1.2.2 — Automatic Legacy Shortcut Migration
 - **Automatic config migration**: Added `configVersion: 2` in `src/main/config.js` so existing v1.0–v1.2.0 installations automatically migrate the legacy `CommandOrControl+Shift+E` default shortcut to `Alt+Shift+E` on first launch while preserving custom user shortcuts.
 - **Tests**: Added unit test coverage in `tests/config.test.js` for legacy shortcut migration and preserving explicit user shortcuts (35/35 tests passing).

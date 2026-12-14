@@ -164,7 +164,7 @@
   // UI state
   const state = {
     view: 'main', // 'welcome' | 'main' | 'settings'
-    pinned: false,
+    pinned: true,
     streaming: false,
     hasExplanation: false,
     selectedText: '',
@@ -752,6 +752,10 @@
 
   bridge.onWindowShown(function (payload) {
     revealCard();
+    if (payload && typeof payload.pinned === 'boolean') {
+      state.pinned = payload.pinned;
+      updateControls();
+    }
     if (payload && payload.openWelcome) {
       refreshSettings().then(function () {
         setView('welcome');
@@ -1275,15 +1279,11 @@
     }
   });
 
-  // Global keyboard shortcuts (Esc to close settings or dismiss card)
+  // Esc returns from Settings to Main; closing the overlay requires the Close button
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && state.view === 'settings') {
       e.preventDefault();
-      if (state.view === 'settings') {
-        setView('main');
-      } else {
-        bridge.hideWindow();
-      }
+      setView('main');
     }
   });
 

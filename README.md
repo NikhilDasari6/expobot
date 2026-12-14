@@ -110,8 +110,8 @@ Registers the global shortcut (`Alt+Shift+E` by default) directly and reads the 
 
 | Control | Action |
 | ------- | ------ |
-| **Esc** or click outside | Hides the overlay (unless **Pinned**) |
-| **Pin** button | Keeps the overlay floating on top while you work in other apps |
+| **Close (`✕`)** button | Closes/hides the overlay (stays open until you click Close) |
+| **Pin** button | Toggles keeping the overlay always on top of other windows |
 | **Copy** button | Copies the latest explanation to the clipboard |
 | **Refinement chips** | One-tap *Simpler*, *Example*, or *Key point* follow-ups |
 | **Follow-up bar** | Ask custom follow-up questions in the same conversation |
