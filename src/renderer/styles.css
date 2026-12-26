@@ -503,8 +503,154 @@ body {
 .empty-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.empty-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Screenshot preview card inside conversation thread */
+.turn-image-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-well);
+  background: var(--glass-well);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 var(--inset-highlight);
+}
+
+.turn-image-preview {
+  display: block;
+  width: 100%;
+  max-height: 152px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.turn-image-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pending screenshot attachment pill above follow-up bar */
+.pending-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 12px;
+  background: var(--glass-well);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 var(--inset-highlight);
+}
+
+.pending-attachment[hidden] {
+  display: none;
+}
+
+.pending-attachment-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-hairline);
+}
+
+.pending-attachment-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pending-attachment-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.pending-attachment-remove:hover {
+  background: var(--glass-well-hover);
+  color: var(--ink-primary);
+}
+
+.prompt-btn--attach {
+  background: transparent;
+  color: var(--ink-secondary);
+  margin-left: 2px;
+}
+
+.prompt-btn--attach:hover:not(:disabled) {
+  background: var(--glass-well-hover);
+  color: var(--ink-primary);
+}
+
+/* Drag-and-drop screenshot overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 6px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: rgba(12, 16, 24, 0.84);
+  border: 1.5px dashed var(--accent);
+  backdrop-filter: blur(8px);
+  color: var(--ink-strong);
+  pointer-events: none;
+}
+
+:root[data-theme="light"] .drop-overlay {
+  background: rgba(246, 248, 252, 0.9);
+}
+
+.drop-overlay[hidden] {
+  display: none;
+}
+
+.drop-overlay-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
 }
 
 /* Missing API key notice */
@@ -780,7 +926,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 5px 4px 14px;
+  padding: 4px 5px;
   border-radius: var(--radius-pill);
   background: var(--glass-well);
   border: 1px solid var(--border-hairline);

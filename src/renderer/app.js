@@ -78,6 +78,7 @@
     card: document.getElementById('card'),
     snippetText: document.getElementById('snippetText'),
     truncatedBadge: document.getElementById('truncatedBadge'),
+    uploadImageBtn: document.getElementById('uploadImageBtn'),
     pinBtn: document.getElementById('pinBtn'),
     copyBtn: document.getElementById('copyBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
@@ -119,6 +120,7 @@
     emptyState: document.getElementById('emptyState'),
     emptyForm: document.getElementById('emptyForm'),
     emptyInput: document.getElementById('emptyInput'),
+    emptyUploadBtn: document.getElementById('emptyUploadBtn'),
     emptyApiLink: document.getElementById('emptyApiLink'),
     emptySubmitBtn: document.getElementById('emptySubmitBtn'),
 
@@ -132,10 +134,16 @@
 
     chipsBar: document.getElementById('chipsBar'),
     promptFooter: document.getElementById('promptFooter'),
+    pendingAttachment: document.getElementById('pendingAttachment'),
+    pendingAttachmentImg: document.getElementById('pendingAttachmentImg'),
+    pendingAttachmentName: document.getElementById('pendingAttachmentName'),
+    removeAttachmentBtn: document.getElementById('removeAttachmentBtn'),
     promptForm: document.getElementById('promptForm'),
+    attachImageBtn: document.getElementById('attachImageBtn'),
     promptInput: document.getElementById('promptInput'),
     sendBtn: document.getElementById('sendBtn'),
     stopBtn: document.getElementById('stopBtn'),
+    dropOverlay: document.getElementById('dropOverlay'),
 
     settingsView: document.getElementById('settingsView'),
     settingsForm: document.getElementById('settingsForm'),
@@ -168,6 +176,8 @@
     streaming: false,
     hasExplanation: false,
     selectedText: '',
+    activeImage: null,
+    pendingFollowUpImage: null,
     truncated: false,
     latestAssistantText: '',
     activeTurnEl: null,
@@ -400,6 +410,11 @@
       els.snippetText.textContent = formatSnippet(state.selectedText);
       els.snippetText.title = state.selectedText.slice(0, 300);
       els.truncatedBadge.hidden = !state.truncated;
+    } else if (state.activeImage) {
+      const label = state.activeImage.name || 'Screenshot';
+      els.snippetText.textContent = label;
+      els.snippetText.title = label;
+      els.truncatedBadge.hidden = true;
     } else {
       els.snippetText.textContent = 'Expobot';
       els.snippetText.title = '';
@@ -418,10 +433,15 @@
     // Prompt bar buttons
     els.stopBtn.hidden = !state.streaming;
     els.sendBtn.hidden = state.streaming;
-    els.sendBtn.disabled = !els.promptInput.value.trim();
+    els.sendBtn.disabled = !(els.promptInput.value.trim() || state.pendingFollowUpImage);
+    if (els.attachImageBtn) {
+      els.attachImageBtn.disabled = state.streaming;
+    }
 
-    // Prompt footer visible once a selection or explanation exists
-    const showFooter = Boolean(state.selectedText || state.hasExplanation || state.streaming);
+    // Prompt footer visible once a selection, image, or explanation exists
+    const showFooter = Boolean(
+      state.selectedText || state.activeImage || state.hasExplanation || state.streaming
+    );
     els.promptFooter.hidden = !showFooter;
 
     // Refinement chips shown only once an explanation is present
@@ -447,7 +467,8 @@
       state.settings.provider === 'ollama' ? 'Configure Ollama' : 'Add Gemini API key';
 
     els.card.dataset.view = state.view;
-    els.card.dataset.state = state.selectedText || state.hasExplanation ? 'active' : 'empty';
+    els.card.dataset.state =
+      state.selectedText || state.activeImage || state.hasExplanation ? 'active' : 'empty';
   }
 
   function clearError() {
@@ -704,6 +725,95 @@
     scheduleResize();
   }
 
+  function setPendingFollowUpImage(image) {
+    state.pendingFollowUpImage = image || null;
+    if (els.pendingAttachment && els.pendingAttachmentImg && els.pendingAttachmentName) {
+      if (state.pendingFollowUpImage && state.pendingFollowUpImage.dataUrl) {
+        els.pendingAttachmentImg.src = state.pendingFollowUpImage.dataUrl;
+        els.pendingAttachmentName.textContent = state.pendingFollowUpImage.name || 'Screenshot';
+        els.pendingAttachment.hidden = false;
+      } else {
+        els.pendingAttachment.hidden = true;
+        els.pendingAttachmentImg.removeAttribute('src');
+      }
+    }
+    updateControls();
+    scheduleResize();
+  }
+
+  function appendImagePreviewCard(image) {
+    if (!image || !image.dataUrl) return;
+    const card = document.createElement('div');
+    card.className = 'turn-image-card';
+
+    const img = document.createElement('img');
+    img.className = 'turn-image-preview';
+    img.src = image.dataUrl;
+    img.alt = image.name || 'Uploaded screenshot';
+
+    const caption = document.createElement('span');
+    caption.className = 'turn-image-caption';
+    caption.textContent = image.name || 'Screenshot';
+
+    card.appendChild(img);
+    card.appendChild(caption);
+    els.thread.appendChild(card);
+  }
+
+  function readImageFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        reject(new Error('Please drop or paste an image file (PNG, JPEG, WebP, GIF, or BMP).'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function () {
+        resolve({
+          dataUrl: String(reader.result || ''),
+          mimeType: file.type,
+          name: file.name || 'Pasted screenshot'
+        });
+      };
+      reader.onerror = function () {
+        reject(new Error('Could not read the image file.'));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function explainUploadedImage(image, promptText) {
+    if (!image || !image.dataUrl) return;
+    if (state.view !== 'main') {
+      setView('main');
+    }
+    try {
+      const res = await bridge.explainImage({
+        image: image,
+        prompt: typeof promptText === 'string' ? promptText.trim() : ''
+      });
+      if (res && !res.ok && res.error) {
+        showError(res.error, false);
+      }
+    } catch (_) {
+      showError('Could not process that screenshot.', false);
+    }
+  }
+
+  async function pickAndExplainScreenshot(promptText) {
+    if (typeof bridge.pickScreenshot !== 'function') return;
+    try {
+      const res = await bridge.pickScreenshot();
+      if (!res || res.canceled) return;
+      if (!res.ok || !res.image) {
+        showError((res && res.error) || 'Could not load screenshot.', false);
+        return;
+      }
+      await explainUploadedImage(res.image, promptText || '');
+    } catch (_) {
+      showError('Could not open the file picker.', false);
+    }
+  }
+
   // --- Thread rendering ---
 
   function createAssistantTurn(streaming) {
@@ -784,6 +894,7 @@
   bridge.onNewSelection(function (payload) {
     const data = payload || {};
     const text = String(data.text || '').trim();
+    const image = data.image && data.image.dataUrl ? data.image : null;
 
     clearError();
     state.userScrolledUp = false;
@@ -792,7 +903,9 @@
     state.latestAssistantText = '';
     state.activeTurnEl = null;
     state.selectedText = text;
+    state.activeImage = image;
     state.truncated = Boolean(data.truncated);
+    setPendingFollowUpImage(null);
 
     if (state.view === 'settings' && !data.needsApiKey) {
       setView('main');
@@ -800,7 +913,7 @@
 
     els.thread.innerHTML = '';
 
-    if (!text) {
+    if (!text && !image) {
       els.emptyState.hidden = false;
       els.apiKeyNotice.hidden = true;
       els.thread.hidden = true;
@@ -812,6 +925,9 @@
       els.emptyState.hidden = true;
       els.apiKeyNotice.hidden = true;
       els.thread.hidden = false;
+      if (image) {
+        appendImagePreviewCard(image);
+      }
     }
 
     updateHeader();
@@ -832,13 +948,28 @@
     els.apiKeyNotice.hidden = true;
     els.thread.hidden = false;
 
-    if (data.mode === 'followup' && data.prompt) {
-      const userTurn = document.createElement('div');
-      userTurn.className = 'turn-user';
-      userTurn.textContent = data.prompt;
-      els.thread.appendChild(userTurn);
+    if (data.mode === 'followup') {
+      if (data.image && data.image.dataUrl) {
+        appendImagePreviewCard(data.image);
+      }
+      if (data.prompt) {
+        const userTurn = document.createElement('div');
+        userTurn.className = 'turn-user';
+        userTurn.textContent = data.prompt;
+        els.thread.appendChild(userTurn);
+      }
     } else if (data.mode === 'explain') {
       els.thread.innerHTML = '';
+      if (data.image && data.image.dataUrl) {
+        state.activeImage = data.image;
+        appendImagePreviewCard(data.image);
+      }
+      if (data.prompt) {
+        const userTurn = document.createElement('div');
+        userTurn.className = 'turn-user';
+        userTurn.textContent = data.prompt;
+        els.thread.appendChild(userTurn);
+      }
     }
 
     state.activeTurnEl = createAssistantTurn(true);
@@ -1160,19 +1291,153 @@
     bridge.askFollowUp(prompt);
   });
 
+  if (els.uploadImageBtn) {
+    els.uploadImageBtn.addEventListener('click', function () {
+      const optionalPrompt =
+        state.view === 'main' && !els.emptyState.hidden ? els.emptyInput.value.trim() : '';
+      if (optionalPrompt) {
+        els.emptyInput.value = '';
+      }
+      pickAndExplainScreenshot(optionalPrompt);
+    });
+  }
+
+  if (els.emptyUploadBtn) {
+    els.emptyUploadBtn.addEventListener('click', function () {
+      const optionalPrompt = els.emptyInput.value.trim();
+      if (optionalPrompt) {
+        els.emptyInput.value = '';
+      }
+      pickAndExplainScreenshot(optionalPrompt);
+    });
+  }
+
+  if (els.attachImageBtn) {
+    els.attachImageBtn.addEventListener('click', async function () {
+      if (state.streaming || typeof bridge.pickScreenshot !== 'function') return;
+      try {
+        const res = await bridge.pickScreenshot();
+        if (!res || res.canceled) return;
+        if (!res.ok || !res.image) {
+          showError((res && res.error) || 'Could not load screenshot.', false);
+          return;
+        }
+        setPendingFollowUpImage(res.image);
+        els.promptInput.focus();
+      } catch (_) {
+        showError('Could not open the file picker.', false);
+      }
+    });
+  }
+
+  if (els.removeAttachmentBtn) {
+    els.removeAttachmentBtn.addEventListener('click', function () {
+      setPendingFollowUpImage(null);
+    });
+  }
+
+  // Paste screenshot from clipboard (Ctrl+V / Cmd+V)
+  window.addEventListener('paste', async function (e) {
+    if (state.view !== 'main') return;
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    const imageItem = items.find(function (item) {
+      return item && item.kind === 'file' && typeof item.type === 'string' && item.type.startsWith('image/');
+    });
+    if (!imageItem) return;
+
+    e.preventDefault();
+    const file = imageItem.getAsFile();
+    if (!file) return;
+
+    try {
+      const image = await readImageFileAsDataUrl(file);
+      if (!els.emptyState.hidden) {
+        const optionalPrompt = els.emptyInput.value.trim();
+        els.emptyInput.value = '';
+        await explainUploadedImage(image, optionalPrompt);
+      } else {
+        setPendingFollowUpImage(image);
+        els.promptInput.focus();
+      }
+    } catch (err) {
+      showError((err && err.message) || 'Could not read pasted screenshot.', false);
+    }
+  });
+
+  // Drag & drop screenshot onto the floating card
+  let dragDepth = 0;
+
+  function hasImageDrag(e) {
+    if (!e || !e.dataTransfer) return false;
+    const types = Array.from(e.dataTransfer.types || []);
+    return types.includes('Files');
+  }
+
+  els.card.addEventListener('dragenter', function (e) {
+    if (state.view !== 'main' || !hasImageDrag(e)) return;
+    e.preventDefault();
+    dragDepth += 1;
+    if (els.dropOverlay) els.dropOverlay.hidden = false;
+  });
+
+  els.card.addEventListener('dragover', function (e) {
+    if (state.view !== 'main' || !hasImageDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+
+  els.card.addEventListener('dragleave', function (e) {
+    if (!hasImageDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 && els.dropOverlay) {
+      els.dropOverlay.hidden = true;
+    }
+  });
+
+  els.card.addEventListener('drop', async function (e) {
+    dragDepth = 0;
+    if (els.dropOverlay) els.dropOverlay.hidden = true;
+    if (state.view !== 'main' || !hasImageDrag(e)) return;
+    e.preventDefault();
+
+    const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    const imageFile = files.find(function (f) {
+      return f && typeof f.type === 'string' && f.type.startsWith('image/');
+    });
+    if (!imageFile) {
+      showError('Please drop a PNG, JPEG, WebP, GIF, or BMP screenshot.', false);
+      return;
+    }
+
+    try {
+      const image = await readImageFileAsDataUrl(imageFile);
+      const optionalPrompt = !els.emptyState.hidden ? els.emptyInput.value.trim() : '';
+      if (optionalPrompt) els.emptyInput.value = '';
+      await explainUploadedImage(image, optionalPrompt);
+    } catch (err) {
+      showError((err && err.message) || 'Could not read dropped screenshot.', false);
+    }
+  });
+
   // Follow-up prompt
   els.promptInput.addEventListener('input', function () {
-    els.sendBtn.disabled = !els.promptInput.value.trim();
+    els.sendBtn.disabled = !(els.promptInput.value.trim() || state.pendingFollowUpImage);
   });
 
   els.promptForm.addEventListener('submit', function (e) {
     e.preventDefault();
     if (state.streaming) return;
     const prompt = els.promptInput.value.trim();
-    if (!prompt) return;
+    const attached = state.pendingFollowUpImage;
+    if (!prompt && !attached) return;
     els.promptInput.value = '';
+    setPendingFollowUpImage(null);
     els.sendBtn.disabled = true;
-    bridge.askFollowUp(prompt);
+    if (attached) {
+      bridge.askFollowUp(prompt, { image: attached });
+    } else {
+      bridge.askFollowUp(prompt);
+    }
   });
 
   els.stopBtn.addEventListener('click', async function () {
@@ -1264,8 +1529,10 @@
         setTimeout(function () {
           if (state.view === 'settings') {
             setView('main');
-            // If user had a pending selection blocked by unconfigured provider, re-explain it now
-            if (state.selectedText && !state.hasExplanation && state.settings.isReady) {
+            // If user had a pending selection or screenshot blocked by unconfigured provider, re-explain it now
+            if (state.activeImage && !state.hasExplanation && state.settings.isReady) {
+              bridge.explainImage({ image: state.activeImage, prompt: state.selectedText });
+            } else if (state.selectedText && !state.hasExplanation && state.settings.isReady) {
               bridge.explainText(state.selectedText);
             }
           }

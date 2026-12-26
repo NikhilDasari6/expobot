@@ -8,6 +8,8 @@ const {
   GeminiExplainer,
   AVAILABLE_MODELS,
   EXPLAINER_STYLES,
+  MAX_IMAGE_BYTES,
+  normalizeImagePayload,
   safeFetch,
   buildSystemInstruction,
   isLikelyGeminiApiKey,
@@ -461,4 +463,149 @@ test('detectOllamaModels discovers local models from /api/tags and handles offli
   const offline = await detectOllamaModels(`${mock.baseUrl}/v1`, { timeoutMs: 500 });
   assert.equal(offline.available, false);
   assert.deepEqual(offline.models, []);
+});
+
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2m0AAAAASUVORK5CYII=';
+
+test('normalizeImagePayload validates data URLs, mime types, and size limits', () => {
+  const fromDataUrl = normalizeImagePayload({
+    dataUrl: `data:image/png;base64,${TINY_PNG_BASE64}`,
+    name: 'error.png',
+  });
+  assert.equal(fromDataUrl.ok, true);
+  assert.equal(fromDataUrl.image.mimeType, 'image/png');
+  assert.equal(fromDataUrl.image.base64, TINY_PNG_BASE64);
+  assert.equal(fromDataUrl.image.name, 'error.png');
+
+  const jpgAlias = normalizeImagePayload({
+    base64: TINY_PNG_BASE64,
+    mimeType: 'image/jpg',
+  });
+  assert.equal(jpgAlias.ok, true);
+  assert.equal(jpgAlias.image.mimeType, 'image/jpeg');
+  assert.equal(jpgAlias.image.name, 'Screenshot');
+
+  const badMime = normalizeImagePayload({
+    dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK',
+  });
+  assert.equal(badMime.ok, false);
+
+  const oversized = normalizeImagePayload({
+    base64: Buffer.alloc(MAX_IMAGE_BYTES + 16).toString('base64'),
+    mimeType: 'image/png',
+  });
+  assert.equal(oversized.ok, false);
+  assert.match(oversized.error, /10 MB/i);
+});
+
+test('Gemini provider: explains uploaded screenshots and supports follow-ups with attached image', async () => {
+  const requests = [];
+  const mock = await startMockServer(async (req, res) => {
+    const body = await readJsonBody(req);
+    requests.push(body);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    if (requests.length === 1) {
+      res.write(`data: ${JSON.stringify({ event_type: 'interaction.start', interaction: { id: 'img_1' } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ event_type: 'content.delta', delta: { type: 'text', text: 'This screenshot shows a 403 error.' } })}\n\n`);
+    } else {
+      res.write(`data: ${JSON.stringify({ event_type: 'content.delta', delta: { type: 'text', text: 'Updated diagram explained.' } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ event_type: 'interaction.complete', interaction: { id: 'img_2' } })}\n\n`);
+    }
+    res.end();
+  });
+
+  try {
+    const explainer = new GeminiExplainer({
+      provider: 'gemini',
+      apiKey: 'test-key-123',
+      model: 'gemini-4-hydrogen',
+      geminiBaseUrl: mock.baseUrl,
+    });
+
+    let doneText = '';
+    await explainer.startImageExplanation(
+      { dataUrl: `data:image/png;base64,${TINY_PNG_BASE64}`, name: 'shot.png' },
+      'Why is this failing?',
+      { onDone: (full) => { doneText = full; } }
+    );
+
+    assert.equal(doneText, 'This screenshot shows a 403 error.');
+    assert.equal(Array.isArray(requests[0].input), true);
+    assert.equal(requests[0].input[0].type, 'text');
+    assert.match(requests[0].input[0].text, /Why is this failing\?/);
+    assert.deepEqual(requests[0].input[1], {
+      type: 'image',
+      data: TINY_PNG_BASE64,
+      mime_type: 'image/png',
+    });
+
+    let followText = '';
+    await explainer.askFollowUp(
+      'Now compare with this one',
+      { onDone: (full) => { followText = full; } },
+      { image: { dataUrl: `data:image/png;base64,${TINY_PNG_BASE64}`, name: 'shot2.png' } }
+    );
+    assert.equal(followText, 'Updated diagram explained.');
+    assert.equal(requests[1].previous_interaction_id, 'img_1');
+    assert.equal(Array.isArray(requests[1].input), true);
+    assert.equal(requests[1].input[1].type, 'image');
+  } finally {
+    await mock.close();
+  }
+});
+
+test('Ollama provider: sends OpenAI vision image_url payload and handles non-vision model errors cleanly', async () => {
+  const requests = [];
+  let mode = 'ok';
+  const mock = await startMockServer(async (req, res) => {
+    const body = await readJsonBody(req);
+    requests.push(body);
+    if (mode === 'no-vision') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'model does not support images' } }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Chart shows steady growth.' } }] })}\n\n`);
+    res.write('data: [DONE]\n\n');
+    res.end();
+  });
+
+  try {
+    const explainer = new GeminiExplainer({
+      provider: 'ollama',
+      ollamaBaseUrl: `${mock.baseUrl}/v1`,
+      ollamaModel: 'llama3.2-vision',
+    });
+
+    let doneText = '';
+    await explainer.startImageExplanation(
+      { dataUrl: `data:image/png;base64,${TINY_PNG_BASE64}`, name: 'chart.png' },
+      '',
+      { onDone: (full) => { doneText = full; } }
+    );
+
+    assert.equal(doneText, 'Chart shows steady growth.');
+    const userContent = requests[0].messages[1].content;
+    assert.equal(Array.isArray(userContent), true);
+    assert.equal(userContent[0].type, 'text');
+    assert.deepEqual(userContent[1], {
+      type: 'image_url',
+      image_url: { url: `data:image/png;base64,${TINY_PNG_BASE64}` },
+    });
+
+    mode = 'no-vision';
+    let errMsg = '';
+    await explainer.startImageExplanation(
+      { dataUrl: `data:image/png;base64,${TINY_PNG_BASE64}`, name: 'chart.png' },
+      '',
+      { onError: (msg) => { errMsg = msg; } }
+    );
+    assert.match(errMsg, /does not support images/i);
+    assert.match(errMsg, /vision model/i);
+  } finally {
+    await mock.close();
+  }
 });

@@ -9,6 +9,7 @@ const {
   Menu,
   Tray,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
@@ -29,6 +30,8 @@ const {
   GeminiExplainer,
   AVAILABLE_MODELS,
   EXPLAINER_STYLES,
+  MAX_IMAGE_BYTES,
+  normalizeImagePayload,
   isLikelyGeminiApiKey,
   testGeminiConnection,
   detectOllamaModels,
@@ -77,6 +80,15 @@ const INITIAL_WINDOW_HEIGHT = 260;
 const MIN_WINDOW_HEIGHT = 180;
 const MAX_WINDOW_HEIGHT = 560;
 const MAX_SELECTION_CHARS = 4000;
+const MAX_IMAGE_DIMENSION = 2048;
+const IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+};
 
 const DEFAULT_STYLES = [
   { id: 'concise', label: 'Concise' },
@@ -387,6 +399,105 @@ function emitMissingConfigError() {
   });
 }
 
+function optimizeNormalizedImage(img) {
+  try {
+    const rawBuf = Buffer.from(img.base64, 'base64');
+    const native = nativeImage.createFromBuffer(rawBuf);
+    if (!native || native.isEmpty()) {
+      return img;
+    }
+    const { width, height } = native.getSize();
+    if (width <= MAX_IMAGE_DIMENSION && height <= MAX_IMAGE_DIMENSION) {
+      return img;
+    }
+
+    const resizeOpts =
+      width >= height
+        ? { width: MAX_IMAGE_DIMENSION, quality: 'good' }
+        : { height: MAX_IMAGE_DIMENSION, quality: 'good' };
+    const resized = native.resize(resizeOpts);
+    const outBuf = img.mimeType === 'image/jpeg' ? resized.toJPEG(88) : resized.toPNG();
+    const outMime = img.mimeType === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+    const base64 = outBuf.toString('base64');
+    return {
+      ...img,
+      base64,
+      mimeType: outMime,
+      dataUrl: `data:${outMime};base64,${base64}`,
+      byteLength: outBuf.length,
+    };
+  } catch (_) {
+    return img;
+  }
+}
+
+function prepareImagePayload(rawImage) {
+  const parsed = normalizeImagePayload(rawImage);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, image: optimizeNormalizedImage(parsed.image) };
+}
+
+async function openScreenshotDialog() {
+  const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  const result = await dialog.showOpenDialog(parentWin, {
+    title: 'Upload Screenshot',
+    buttonLabel: 'Explain Screenshot',
+    properties: ['openFile'],
+    filters: [
+      {
+        name: 'Images',
+        extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+      },
+    ],
+  });
+
+  if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+    return { ok: false, canceled: true };
+  }
+
+  const filePath = result.filePaths[0];
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      return { ok: false, error: 'Please select a valid image file.' };
+    }
+    if (stat.size === 0) {
+      return { ok: false, error: 'The selected image file is empty.' };
+    }
+    if (stat.size > MAX_IMAGE_BYTES) {
+      return { ok: false, error: 'Screenshot is too large (max 10 MB). Please upload a smaller image.' };
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const mimeType = IMAGE_MIME_BY_EXT[ext] || 'image/png';
+    const buf = fs.readFileSync(filePath);
+    const prepared = prepareImagePayload({
+      base64: buf.toString('base64'),
+      mimeType,
+      name: path.basename(filePath) || 'Screenshot',
+    });
+    if (!prepared.ok) {
+      return prepared;
+    }
+
+    return {
+      ok: true,
+      image: {
+        dataUrl: prepared.image.dataUrl,
+        mimeType: prepared.image.mimeType,
+        name: prepared.image.name,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err && err.message ? `Could not read image: ${err.message}` : 'Could not read image file.',
+    };
+  }
+}
+
 function startExplanationFlow(text) {
   if (!isProviderReady(currentConfig)) {
     emitMissingConfigError();
@@ -418,7 +529,7 @@ function startExplanationFlow(text) {
   return true;
 }
 
-function startFollowUpFlow(prompt) {
+function startImageExplanationFlow(image, prompt = '') {
   if (!isProviderReady(currentConfig)) {
     emitMissingConfigError();
     return false;
@@ -433,10 +544,49 @@ function startFollowUpFlow(prompt) {
   activeStreamId += 1;
   const streamId = activeStreamId;
 
-  sendToRenderer('explainer:stream-start', { mode: 'followup', prompt });
+  sendToRenderer('explainer:stream-start', {
+    mode: 'explain',
+    prompt: prompt || undefined,
+    image: { dataUrl: image.dataUrl, name: image.name },
+  });
 
   Promise.resolve(
-    gemini.askFollowUp(prompt, makeStreamCallbacks(streamId))
+    gemini.startImageExplanation(image, prompt, makeStreamCallbacks(streamId))
+  ).catch((err) => {
+    if (streamId === activeStreamId) {
+      sendToRenderer('explainer:stream-error', {
+        message: err && err.message ? err.message : 'Failed to explain screenshot.',
+        code: err && err.code ? String(err.code) : undefined,
+      });
+    }
+  });
+
+  return true;
+}
+
+function startFollowUpFlow(prompt, image = null) {
+  if (!isProviderReady(currentConfig)) {
+    emitMissingConfigError();
+    return false;
+  }
+
+  try {
+    gemini.abort();
+  } catch (_) {
+    // Ignore abort errors.
+  }
+
+  activeStreamId += 1;
+  const streamId = activeStreamId;
+
+  sendToRenderer('explainer:stream-start', {
+    mode: 'followup',
+    prompt,
+    image: image ? { dataUrl: image.dataUrl, name: image.name } : undefined,
+  });
+
+  Promise.resolve(
+    gemini.askFollowUp(prompt, makeStreamCallbacks(streamId), image ? { image } : {})
   ).catch((err) => {
     if (streamId === activeStreamId) {
       sendToRenderer('explainer:stream-error', {
@@ -519,6 +669,36 @@ function updateTrayMenu() {
         triggerExplainSelection().catch((err) => {
           debugError('[tray] Trigger failed:', err);
         });
+      },
+    },
+    {
+      label: 'Explain Screenshot…',
+      click: async () => {
+        try {
+          await showOverlay();
+          const picked = await openScreenshotDialog();
+          if (!picked.ok || !picked.image) {
+            return;
+          }
+          const prepared = prepareImagePayload(picked.image);
+          if (!prepared.ok) {
+            sendToRenderer('explainer:stream-error', { message: prepared.error });
+            return;
+          }
+          const ready = isProviderReady(currentConfig);
+          sendToRenderer('explainer:new-selection', {
+            text: '',
+            truncated: false,
+            charCount: 0,
+            image: { dataUrl: prepared.image.dataUrl, name: prepared.image.name },
+            needsApiKey: !ready,
+          });
+          if (ready) {
+            startImageExplanationFlow(prepared.image, '');
+          }
+        } catch (err) {
+          debugError('[tray] Screenshot trigger failed:', err);
+        }
       },
     },
     {
@@ -734,12 +914,50 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('explainer:ask-followup', (_event, prompt) => {
+  ipcMain.handle('explainer:ask-followup', (_event, prompt, options) => {
     const cleaned = typeof prompt === 'string' ? prompt.trim() : '';
-    if (!cleaned) {
+    let preparedImage = null;
+    if (options && options.image) {
+      const parsed = prepareImagePayload(options.image);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+      preparedImage = parsed.image;
+    }
+    if (!cleaned && !preparedImage) {
       return { ok: false };
     }
-    const ok = startFollowUpFlow(cleaned);
+    const ok = startFollowUpFlow(cleaned, preparedImage);
+    return { ok };
+  });
+
+  ipcMain.handle('explainer:pick-screenshot', async () => {
+    return openScreenshotDialog();
+  });
+
+  ipcMain.handle('explainer:explain-image', (_event, payload) => {
+    const raw = payload && typeof payload === 'object' ? payload : {};
+    const prepared = prepareImagePayload(raw.image || raw);
+    if (!prepared.ok) {
+      return { ok: false, error: prepared.error };
+    }
+
+    const promptText = typeof raw.prompt === 'string' ? raw.prompt.trim().slice(0, MAX_SELECTION_CHARS) : '';
+    const ready = isProviderReady(currentConfig);
+
+    sendToRenderer('explainer:new-selection', {
+      text: promptText,
+      truncated: false,
+      charCount: promptText.length,
+      image: { dataUrl: prepared.image.dataUrl, name: prepared.image.name },
+      needsApiKey: !ready,
+    });
+
+    if (!ready) {
+      return { ok: false };
+    }
+
+    const ok = startImageExplanationFlow(prepared.image, promptText);
     return { ok };
   });
 

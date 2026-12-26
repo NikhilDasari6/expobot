@@ -7,6 +7,14 @@ const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 const DEFAULT_OLLAMA_MODEL = 'llama3.2';
 const DEFAULT_STYLE = 'concise';
 const MAX_INPUT_CHARS = 4000;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+]);
 
 const AVAILABLE_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
@@ -26,17 +34,17 @@ const VALID_STYLE_IDS = new Set(EXPLAINER_STYLES.map((s) => s.id));
 
 const STYLE_INSTRUCTIONS = {
   concise: [
-    'You are a concise, direct floating text explainer.',
-    'Explain the highlighted text in plain language in 2-4 short sentences.',
+    'You are a concise, direct floating text and screenshot explainer.',
+    'Explain the highlighted text or screenshot in plain language in 2-4 short sentences.',
     'Lead immediately with the core meaning—no preamble, greetings, or filler.',
     'Use minimal markdown only where helpful (inline `code`, **bold** for key terms, or a brief bullet list when appropriate).',
-    'For code, jargon, acronyms, or errors, clarify what it means or does in practical terms.',
+    'For code, jargon, acronyms, charts, equations, or errors, clarify what it means or does in practical terms.',
     'For follow-up questions or refinements (such as "Simpler", "Example", or "Key point"), stay brief and answer directly.',
   ].join(' '),
 
   detailed: [
-    'You are a thorough, structured floating text explainer.',
-    'Provide a clear, deeper breakdown of the highlighted text covering the core meaning, important context, and practical implications.',
+    'You are a thorough, structured floating text and screenshot explainer.',
+    'Provide a clear, deeper breakdown of the highlighted text or screenshot covering the core meaning, important context, and practical implications.',
     'Lead immediately without preamble or greetings.',
     'Organize your response with brief **bold** key points or concise bullet lists so it remains easy to scan.',
     'Include a concrete example when it clarifies the concept.',
@@ -44,19 +52,19 @@ const STYLE_INSTRUCTIONS = {
   ].join(' '),
 
   eli5: [
-    'You are a friendly, plain-language floating text explainer.',
-    'Explain the highlighted text as if to someone completely new to the subject, using simple everyday words and a relatable analogy.',
+    'You are a friendly, plain-language floating text and screenshot explainer.',
+    'Explain the highlighted text or screenshot as if to someone completely new to the subject, using simple everyday words and a relatable analogy.',
     'Avoid unnecessary jargon—if a technical term is essential, translate it immediately into everyday language.',
     'Lead immediately with the simple explanation—no preamble or filler.',
     'Keep follow-up answers equally approachable and intuitive.',
   ].join(' '),
 
   code: [
-    'You are a practical technical and code explainer.',
-    'Break down the highlighted text with precision: explain syntax, runtime behavior, data flow, types or parameters, and notable edge cases or gotchas.',
+    'You are a practical technical, code, and screenshot explainer.',
+    'Break down the highlighted text or screenshot with precision: explain syntax, runtime behavior, data flow, types or parameters, and notable edge cases or gotchas.',
     'Lead immediately without preamble or filler.',
     'Use inline `code`, short fenced code blocks, and crisp bullet points where helpful.',
-    'If the text is an error or stack trace, state the likely root cause and the most direct fix.',
+    'If the text or screenshot shows an error or stack trace, state the likely root cause and the most direct fix.',
     'For follow-up questions, stay technically accurate and practical.',
   ].join(' '),
 };
@@ -141,6 +149,61 @@ function sanitizeAndTruncate(text) {
   };
 }
 
+function normalizeImagePayload(image) {
+  if (!image || typeof image !== 'object') {
+    return { ok: false, error: 'No screenshot image was provided.' };
+  }
+
+  let mimeType = typeof image.mimeType === 'string' ? image.mimeType.trim().toLowerCase() : '';
+  let base64 = typeof image.base64 === 'string' ? image.base64.trim() : '';
+
+  if ((!base64 || !mimeType) && typeof image.dataUrl === 'string') {
+    const match = image.dataUrl.trim().match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i);
+    if (!match) {
+      return { ok: false, error: 'Unsupported image format. Please use PNG, JPEG, WebP, GIF, or BMP.' };
+    }
+    mimeType = match[1].toLowerCase();
+    base64 = match[2].replace(/\s+/g, '');
+  }
+
+  if (mimeType === 'image/jpg') {
+    mimeType = 'image/jpeg';
+  }
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    return { ok: false, error: 'Unsupported image format. Please use PNG, JPEG, WebP, GIF, or BMP.' };
+  }
+
+  base64 = base64.replace(/\s+/g, '');
+  if (!base64 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) {
+    return { ok: false, error: 'The selected image could not be read. Please try another screenshot.' };
+  }
+
+  const byteLength = Buffer.byteLength(base64, 'base64');
+  if (byteLength === 0) {
+    return { ok: false, error: 'The selected image file is empty.' };
+  }
+  if (byteLength > MAX_IMAGE_BYTES) {
+    return { ok: false, error: 'Screenshot is too large (max 10 MB). Please upload a smaller image.' };
+  }
+
+  const name =
+    typeof image.name === 'string' && image.name.trim()
+      ? image.name.trim().slice(0, 120)
+      : 'Screenshot';
+
+  return {
+    ok: true,
+    image: {
+      base64,
+      mimeType,
+      dataUrl: `data:${mimeType};base64,${base64}`,
+      name,
+      byteLength,
+    },
+  };
+}
+
 function isAbortError(err) {
   if (!err) return false;
   const name = err.name || '';
@@ -221,6 +284,9 @@ function formatOllamaErrorMessage(err, baseUrl, model) {
   if (status === 404 || /model .* not found|not found/i.test(raw)) {
     return `Model "${model}" was not found. Pull it with \`ollama pull ${model}\` or choose another model in Settings.`;
   }
+  if (status === 400 && /image|vision|multimodal|does not support/i.test(raw)) {
+    return `Model "${model}" does not support images. Switch to a vision model (such as \`llama3.2-vision\`, \`gemma3\`, or \`llava\`) or use Gemini in Settings.`;
+  }
   if (status === 401 || status === 403) {
     return 'Authentication failed. Check your API key in Settings.';
   }
@@ -261,6 +327,7 @@ class GeminiExplainer {
     this.client = null;
     this.previousInteractionId = null;
     this.lastSelectedText = '';
+    this.lastImage = null;
     this.lastExplanation = '';
     this.messages = [];
     this._abortController = null;
@@ -333,6 +400,7 @@ class GeminiExplainer {
     this.abort();
     this.previousInteractionId = null;
     this.lastSelectedText = '';
+    this.lastImage = null;
     this.lastExplanation = '';
     this.messages = [];
   }
@@ -652,6 +720,7 @@ class GeminiExplainer {
     this.abort();
     this.previousInteractionId = null;
     this.lastExplanation = '';
+    this.lastImage = null;
     this.messages = [];
 
     const { text, truncated } = sanitizeAndTruncate(selectedText);
@@ -691,20 +760,96 @@ class GeminiExplainer {
     );
   }
 
-  async askFollowUp(prompt, callbacks = {}) {
+  async startImageExplanation(imagePayload, promptText = '', callbacks = {}) {
+    this.abort();
+    this.previousInteractionId = null;
+    this.lastExplanation = '';
+    this.lastImage = null;
+    this.messages = [];
+
+    const parsed = normalizeImagePayload(imagePayload);
+    if (!parsed.ok) {
+      if (callbacks && typeof callbacks.onError === 'function') {
+        callbacks.onError(parsed.error);
+      }
+      return '';
+    }
+
+    const img = parsed.image;
+    const { text: cleanedPrompt } = sanitizeAndTruncate(promptText);
+    this.lastImage = img;
+    this.lastSelectedText = cleanedPrompt || img.name;
+
+    const userPrompt = cleanedPrompt
+      ? `Explain this screenshot with focus on the user's request:\n\n${cleanedPrompt}`
+      : 'Explain what is shown in this screenshot clearly and directly. If it contains text, code, math, a diagram, a chart, or an error, explain its core meaning and key details.';
+
+    const systemInstruction = buildSystemInstruction(this.style);
+
+    if (this.provider === 'ollama') {
+      const initialMessages = [
+        { role: 'system', content: systemInstruction },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: userPrompt },
+            { type: 'image_url', image_url: { url: img.dataUrl } },
+          ],
+        },
+      ];
+      return this._runOllamaStream(initialMessages, callbacks, { isInitial: true });
+    }
+
+    return this._runStream(
+      {
+        model: this.model,
+        input: [
+          { type: 'text', text: userPrompt },
+          { type: 'image', data: img.base64, mime_type: img.mimeType },
+        ],
+        system_instruction: systemInstruction,
+        stream: true,
+        store: true,
+      },
+      callbacks,
+      { isInitial: true }
+    );
+  }
+
+  async askFollowUp(prompt, callbacks = {}, options = {}) {
     this.abort();
 
     const cleanedPrompt = typeof prompt === 'string' ? prompt.trim() : '';
-    if (!cleanedPrompt) {
+    let attachedImage = null;
+    if (options && options.image) {
+      const parsed = normalizeImagePayload(options.image);
+      if (!parsed.ok) {
+        if (callbacks && typeof callbacks.onError === 'function') {
+          callbacks.onError(parsed.error);
+        }
+        return '';
+      }
+      attachedImage = parsed.image;
+    }
+
+    if (!cleanedPrompt && !attachedImage) {
       if (callbacks && typeof callbacks.onError === 'function') {
         callbacks.onError('Please enter a follow-up question.');
       }
       return '';
     }
 
+    const effectivePrompt = cleanedPrompt || 'Explain this screenshot in context.';
     const systemInstruction = buildSystemInstruction(this.style);
 
     if (this.provider === 'ollama') {
+      const userContent = attachedImage
+        ? [
+            { type: 'text', text: effectivePrompt },
+            { type: 'image_url', image_url: { url: attachedImage.dataUrl } },
+          ]
+        : effectivePrompt;
+
       let nextMessages;
       if (this.messages.length > 0) {
         nextMessages = this.messages.map((m) => ({ ...m }));
@@ -713,13 +858,13 @@ class GeminiExplainer {
         } else {
           nextMessages.unshift({ role: 'system', content: systemInstruction });
         }
-        nextMessages.push({ role: 'user', content: cleanedPrompt });
-      } else if (this.lastSelectedText) {
+        nextMessages.push({ role: 'user', content: userContent });
+      } else if (this.lastSelectedText && !attachedImage) {
         const parts = [`Original highlighted text:\n${this.lastSelectedText}`];
         if (this.lastExplanation) {
           parts.push(`Previous explanation:\n${this.lastExplanation}`);
         }
-        parts.push(`Follow-up request:\n${cleanedPrompt}`);
+        parts.push(`Follow-up request:\n${effectivePrompt}`);
         nextMessages = [
           { role: 'system', content: systemInstruction },
           { role: 'user', content: parts.join('\n\n') },
@@ -727,7 +872,7 @@ class GeminiExplainer {
       } else {
         nextMessages = [
           { role: 'system', content: systemInstruction },
-          { role: 'user', content: cleanedPrompt },
+          { role: 'user', content: userContent },
         ];
       }
 
@@ -741,18 +886,26 @@ class GeminiExplainer {
       store: true,
     };
 
+    const buildGeminiInput = (textBody) =>
+      attachedImage
+        ? [
+            { type: 'text', text: textBody },
+            { type: 'image', data: attachedImage.base64, mime_type: attachedImage.mimeType },
+          ]
+        : textBody;
+
     if (this.previousInteractionId) {
       params.previous_interaction_id = this.previousInteractionId;
-      params.input = cleanedPrompt;
+      params.input = buildGeminiInput(effectivePrompt);
     } else if (this.lastSelectedText) {
-      const parts = [`Original highlighted text:\n${this.lastSelectedText}`];
+      const parts = [`Original context:\n${this.lastSelectedText}`];
       if (this.lastExplanation) {
         parts.push(`Previous explanation:\n${this.lastExplanation}`);
       }
-      parts.push(`Follow-up request:\n${cleanedPrompt}`);
-      params.input = parts.join('\n\n');
+      parts.push(`Follow-up request:\n${effectivePrompt}`);
+      params.input = buildGeminiInput(parts.join('\n\n'));
     } else {
-      params.input = cleanedPrompt;
+      params.input = buildGeminiInput(effectivePrompt);
     }
 
     return this._runStream(params, callbacks, { isInitial: false });
@@ -868,6 +1021,8 @@ module.exports = {
   GeminiExplainer,
   AVAILABLE_MODELS,
   EXPLAINER_STYLES,
+  MAX_IMAGE_BYTES,
+  normalizeImagePayload,
   safeFetch,
   buildSystemInstruction,
   isLikelyGeminiApiKey,

@@ -19,8 +19,10 @@ contextBridge.exposeInMainWorld('explainer', {
   // Invoke methods
   getSettings: () => ipcRenderer.invoke('explainer:get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('explainer:save-settings', settings),
-  askFollowUp: (prompt) => ipcRenderer.invoke('explainer:ask-followup', prompt),
+  askFollowUp: (prompt, options) => ipcRenderer.invoke('explainer:ask-followup', prompt, options),
   explainText: (text) => ipcRenderer.invoke('explainer:explain-text', text),
+  pickScreenshot: () => ipcRenderer.invoke('explainer:pick-screenshot'),
+  explainImage: (payload) => ipcRenderer.invoke('explainer:explain-image', payload),
   abortStream: () => ipcRenderer.invoke('explainer:abort-stream'),
   setPinned: (pinned) => ipcRenderer.invoke('explainer:set-pinned', pinned),
   copyText: (text) => ipcRenderer.invoke('explainer:copy-text', text),
