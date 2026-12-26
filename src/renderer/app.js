@@ -154,7 +154,7 @@
     styleSelect: document.getElementById('styleSelect'),
     themeSegmented: document.getElementById('themeSegmented'),
     shortcutInput: document.getElementById('shortcutInput'),
-    waylandHint: document.getElementById('waylandHint'),
+    linuxShortcutHint: document.getElementById('linuxShortcutHint'),
     autoStartSwitch: document.getElementById('autoStartSwitch'),
     settingsStatus: document.getElementById('settingsStatus'),
     cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
@@ -195,6 +195,7 @@
       autoStart: false,
       hasCompletedOnboarding: false,
       isWayland: false,
+      shortcutRegistered: true,
       platform: 'linux'
     },
     lastRequestedHeight: 0,
@@ -614,6 +615,7 @@
           autoStart: Boolean(data.autoStart),
           hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
           isWayland: Boolean(data.isWayland),
+          shortcutRegistered: data.shortcutRegistered !== false,
           platform: data.platform || 'linux'
         };
       }
@@ -690,7 +692,11 @@
     els.ollamaApiKeyHint.textContent = 'No API key needed for local Ollama.';
 
     els.shortcutInput.value = state.settings.shortcut || 'Alt+Shift+E';
-    els.waylandHint.hidden = !state.settings.isWayland;
+    if (els.linuxShortcutHint) {
+      els.linuxShortcutHint.hidden = !(
+        state.settings.platform === 'linux' && !state.settings.shortcutRegistered
+      );
+    }
     state.formAutoStart = Boolean(state.settings.autoStart);
     if (els.autoStartSwitch) {
       els.autoStartSwitch.setAttribute('aria-checked', String(state.formAutoStart));

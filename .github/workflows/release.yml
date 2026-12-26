@@ -23,6 +23,7 @@ jobs:
             artifact_paths: |
               dist/*.AppImage
               dist/*.deb
+              dist/*.rpm
           - platform: windows
             os: windows-latest
             build_cmd: npm run build:win
@@ -54,6 +55,10 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Install Linux packaging tools (rpm)
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
 
       - name: Build ${{ matrix.platform }} package
         env:

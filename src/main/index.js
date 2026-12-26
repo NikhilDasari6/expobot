@@ -23,7 +23,7 @@ const {
   isProviderReady,
   maskApiKey,
 } = require('./config');
-const { createPlatformAdapter } = require('./platform');
+const { createPlatformAdapter, parseCliTriggerCommand } = require('./platform');
 const { isAutoStartEnabled, setAutoStart } = require('./autostart');
 const {
   GeminiExplainer,
@@ -34,8 +34,19 @@ const {
   detectOllamaModels,
 } = require('./gemini');
 
-// Avoid Nouveau VA-API errors and GPU compositing stalls on Linux transparent overlays
+// Configure generic Linux display backend, global shortcut portal, and overlay stability
 if (process.platform === 'linux') {
+  if (!process.argv.some((arg) => arg.startsWith('--ozone-platform'))) {
+    app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+  }
+  const existingFeatures = app.commandLine.getSwitchValue('enable-features');
+  const featureList = existingFeatures
+    ? existingFeatures.split(',').map((f) => f.trim()).filter(Boolean)
+    : [];
+  if (!featureList.includes('GlobalShortcutsPortal')) {
+    featureList.push('GlobalShortcutsPortal');
+  }
+  app.commandLine.appendSwitch('enable-features', featureList.join(','));
   app.commandLine.appendSwitch(
     'disable-features',
     'VaapiVideoDecoder,VaapiVideoEncoder,VaapiVideoDecodeLinuxGL'
@@ -130,41 +141,56 @@ function createTrayIcon() {
 
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
-  const cx = (size - 1) / 2;
-  const cy = (size - 1) / 2;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
-      const dx = x - cx;
-      const dy = y - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
+      const inSquircle =
+        x >= 1 &&
+        x <= 14 &&
+        y >= 1 &&
+        y <= 14 &&
+        !(
+          (x === 1 || x === 14) &&
+          (y === 1 || y === 14)
+        );
 
-      if (dist <= 7.2) {
-        // Simple 4-point sparkle in the center
-        const isSparkle =
-          (Math.abs(dx) <= 0.8 && Math.abs(dy) <= 4.0) ||
-          (Math.abs(dy) <= 0.8 && Math.abs(dx) <= 4.0) ||
-          (Math.abs(dx) <= 1.6 && Math.abs(dy) <= 1.6);
-
-        if (isSparkle) {
-          // Cool azure (#5AA9FF in BGRA)
-          buf[idx] = 255;
-          buf[idx + 1] = 169;
-          buf[idx + 2] = 90;
-          buf[idx + 3] = 255;
-        } else {
-          // Deep slate (#13161D in BGRA)
-          buf[idx] = 29;
-          buf[idx + 1] = 22;
-          buf[idx + 2] = 19;
-          buf[idx + 3] = 255;
-        }
-      } else {
+      if (!inSquircle) {
         buf[idx] = 0;
         buf[idx + 1] = 0;
         buf[idx + 2] = 0;
         buf[idx + 3] = 0;
+        continue;
+      }
+
+      const inAccent = x >= 6 && x <= 8 && y === 5;
+      const inFrontCard = x >= 5 && x <= 12 && y >= 4 && y <= 10;
+      const inBackCard = x >= 3 && x <= 10 && y >= 6 && y <= 12;
+
+      if (inAccent) {
+        // Sky blue (#499DFF in BGRA)
+        buf[idx] = 255;
+        buf[idx + 1] = 157;
+        buf[idx + 2] = 73;
+        buf[idx + 3] = 255;
+      } else if (inFrontCard) {
+        // Crisp white (#FFFFFF in BGRA)
+        buf[idx] = 255;
+        buf[idx + 1] = 255;
+        buf[idx + 2] = 255;
+        buf[idx + 3] = 255;
+      } else if (inBackCard) {
+        // Muted slate (#7A828E in BGRA)
+        buf[idx] = 142;
+        buf[idx + 1] = 130;
+        buf[idx + 2] = 122;
+        buf[idx + 3] = 255;
+      } else {
+        // Matte charcoal (#1A1F27 in BGRA)
+        buf[idx] = 39;
+        buf[idx + 1] = 31;
+        buf[idx + 2] = 26;
+        buf[idx + 3] = 255;
       }
     }
   }
@@ -472,7 +498,7 @@ function registerTriggerShortcut(accelerator) {
 
     debugWarn(
       `[shortcut] Could not register global shortcut "${accelerator}". ` +
-        'On Wayland, configure a native GNOME custom shortcut pointing to bin/trigger.sh.'
+        'On Linux desktops that restrict global shortcuts, bind "expobot --trigger" (or bin/trigger.sh) in system keyboard settings.'
     );
     return { ok: false };
   } catch (err) {
@@ -581,6 +607,25 @@ function cleanupSocketFile() {
   }
 }
 
+function handleExternalCommand(rawCmd, source = 'external') {
+  const cmd = String(rawCmd || 'trigger').trim().toLowerCase() || 'trigger';
+
+  if (cmd === 'show') {
+    showOverlay().catch((err) => debugError(`[${source}] show error:`, err));
+  } else if (cmd === 'toggle') {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      hideOverlay();
+    } else {
+      triggerExplainSelection().catch((err) => debugError(`[${source}] toggle error:`, err));
+    }
+  } else if (cmd === 'quit') {
+    isQuitting = true;
+    app.quit();
+  } else {
+    triggerExplainSelection().catch((err) => debugError(`[${source}] trigger error:`, err));
+  }
+}
+
 function startSocketServer() {
   if (process.platform === 'win32') {
     return;
@@ -597,22 +642,7 @@ function startSocketServer() {
         return;
       }
       handled = true;
-      const cmd = data.trim().toLowerCase() || 'trigger';
-
-      if (cmd === 'show') {
-        showOverlay().catch((err) => debugError('[socket] show error:', err));
-      } else if (cmd === 'toggle') {
-        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-          hideOverlay();
-        } else {
-          triggerExplainSelection().catch((err) => debugError('[socket] toggle error:', err));
-        }
-      } else if (cmd === 'quit') {
-        isQuitting = true;
-        app.quit();
-      } else {
-        triggerExplainSelection().catch((err) => debugError('[socket] trigger error:', err));
-      }
+      handleExternalCommand(data, 'socket');
 
       try {
         socket.end('OK\n');
@@ -669,6 +699,7 @@ function registerIpcHandlers() {
       autoStart: isAutoStartEnabled(),
       hasCompletedOnboarding: Boolean(currentConfig.hasCompletedOnboarding),
       isWayland: Boolean(platform && platform.isWayland),
+      shortcutRegistered: Boolean(registeredShortcut),
       platform: process.platform,
     };
   });
@@ -949,10 +980,8 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    triggerExplainSelection().catch((err) => {
-      debugError('[single-instance] Trigger failed:', err);
-    });
+  app.on('second-instance', (_event, commandLine) => {
+    handleExternalCommand(parseCliTriggerCommand(commandLine), 'single-instance');
   });
 
   app.whenReady()
@@ -975,7 +1004,7 @@ if (!gotSingleInstanceLock) {
       debugLog('[expobot] Ready!');
       if (process.platform !== 'win32') {
         debugLog(`[expobot] Socket: ${SOCKET_PATH}`);
-        debugLog('[expobot] Trigger anytime with: ./bin/trigger.sh (or bind it to a GNOME shortcut)');
+        debugLog('[expobot] Trigger anytime with: expobot --trigger (or ./bin/trigger.sh)');
       }
 
       if (process.env.EXPOBOT_SMOKE_TEST === '1') {

@@ -86,15 +86,14 @@
         <div class="welcome-step" id="welcomeStepIntro">
           <div class="welcome-hero">
             <div class="welcome-badge" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                <path d="M12 2.5C12.8 7.8 16.2 11.2 21.5 12C16.2 12.8 12.8 16.2 12 21.5C11.2 16.2 7.8 12.8 2.5 12C7.8 11.2 11.2 7.8 12 2.5Z" fill="url(#welcomeSparkle)" />
-                <defs>
-                  <linearGradient id="welcomeSparkle" x1="12" y1="2.5" x2="12" y2="21.5" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#D6EBFF" />
-                    <stop offset="1" stop-color="#5AA9FF" />
-                  </linearGradient>
-                </defs>
-              </svg>
+              <img
+                src="../../assets/icon.png"
+                alt=""
+                width="48"
+                height="48"
+                class="welcome-logo"
+                draggable="false"
+              />
             </div>
             <h1 class="welcome-title">Welcome to Expobot</h1>
             <p class="welcome-subtitle">
@@ -549,8 +548,8 @@
               placeholder="Alt+Shift+E"
               spellcheck="false"
             />
-            <p class="field-hint" id="waylandHint">
-              On GNOME Wayland, bind <code>bin/trigger.sh</code> in Settings &rsaquo; Keyboard &rsaquo; Custom Shortcuts for reliable global capture.
+            <p class="field-hint" id="linuxShortcutHint" hidden>
+              If your Linux desktop restricts global shortcuts, bind <code>expobot --trigger</code> (or <code>bin/trigger.sh</code>) in your system keyboard shortcuts.
             </p>
           </div>
 

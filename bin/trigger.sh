@@ -5,7 +5,7 @@ SOCK="/tmp/ai-explainer.sock"
 CMD="${1:-trigger}"
 
 if [[ ! -S "$SOCK" ]]; then
-  echo "AI Text Explainer is not running (socket not found at $SOCK)." >&2
+  echo "Expobot is not running (socket not found at $SOCK)." >&2
   exit 1
 fi
 

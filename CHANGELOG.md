@@ -2,6 +2,14 @@
 
 All notable versions and changes made while building **Expobot** (formerly *AI Text Explainer*).
 
+## v1.3.0 — Universal Linux Support & New Minimalist Logo
+- **Unified `LinuxAdapter` (`src/main/platform.js`)**: Merged Wayland-only and X11-only adapters into a single Linux adapter that automatically cascades across `wl-paste`, Electron selection, `xclip`, `xsel`, and standard clipboard backends — working seamlessly across mixed Wayland, XWayland, and X11 apps on any distro or desktop environment (GNOME, KDE Plasma, Hyprland, Sway, XFCE, Cinnamon, i3, etc.).
+- **Auto Linux Display Backend & Global Shortcuts Portal (`src/main/index.js`)**: Automatically sets `ozone-platform-hint=auto` (one `npm start` works everywhere) and enables `GlobalShortcutsPortal` for native shortcuts on supported Linux desktops.
+- **Built-in CLI Trigger Flags**: Added `expobot --trigger`, `--toggle`, `--show`, and `--quit` handling via single-instance locking and Unix socket so users on any Linux desktop can bind system shortcuts directly to the installed binary.
+- **All-Distro Linux Packaging**: Added `executableName: "expobot"` and `.rpm` targets alongside `.AppImage` and `.deb` in `package.json` and `.github/workflows/release.yml`.
+- **New Minimalist Brand Logo**: Replaced the old sparkle mark with the new minimalist layered floating-card logo across `assets/icon.png` (512×512 transparent RGBA), `assets/icon.svg`, the Welcome screen, the procedural tray fallback, and `README.md`.
+- **Tests**: Expanded unit test suite to 38/38 passing tests covering `LinuxAdapter`'s multi-backend cascade, `(0, 0)` cursor centering, and CLI trigger command parsing.
+
 ## v1.2.3 — Sticky Overlay (Close Button Only), Electron 45 & Zero-Warning Install
 - **Close-button-only dismissal**: Removed `blur` auto-hide and overlay `Esc` dismissal so Expobot never disappears unexpectedly when clicked or unfocused — it stays open until you click the **Close (`✕`)** button. Repurposed the **Pin** button (enabled by default) to toggle `alwaysOnTop`.
 - **Electron 45 & zero-warning `npm install`**: Upgraded to Electron `45.7.0` with full async W3C `clipboard` API support (`src/main/platform.js`, `src/main/index.js`), moved `electron-builder` to on-demand `npx`, and added `allowScripts` + `.npmrc` for a 51-package, 0-warning, 0-vulnerability install.

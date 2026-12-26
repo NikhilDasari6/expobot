@@ -45,6 +45,8 @@ const {
   createPlatformAdapter,
   isWaylandSession,
   normalizeSelection,
+  parseCliTriggerCommand,
+  LinuxAdapter,
   LinuxWaylandAdapter,
   LinuxX11Adapter,
   WindowsAdapter,
@@ -118,15 +120,24 @@ test('isWaylandSession detects Linux Wayland vs X11 and non-Linux platforms', ()
 test('createPlatformAdapter selects the right adapter for each OS and session type', () => {
   withPlatformAndEnv('linux', { XDG_SESSION_TYPE: 'wayland', WAYLAND_DISPLAY: 'wayland-0' }, () => {
     const adapter = createPlatformAdapter();
-    assert.ok(adapter instanceof LinuxWaylandAdapter);
+    assert.ok(adapter instanceof LinuxAdapter);
     assert.equal(adapter.isWayland, true);
   });
 
   withPlatformAndEnv('linux', { XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: undefined }, () => {
     const adapter = createPlatformAdapter();
-    assert.ok(adapter instanceof LinuxX11Adapter);
+    assert.ok(adapter instanceof LinuxAdapter);
     assert.equal(adapter.isWayland, false);
   });
+
+  withPlatformAndEnv('linux', { XDG_SESSION_TYPE: undefined, WAYLAND_DISPLAY: undefined }, () => {
+    const adapter = createPlatformAdapter();
+    assert.ok(adapter instanceof LinuxAdapter);
+    assert.equal(adapter.isWayland, false);
+  });
+
+  assert.ok(new LinuxWaylandAdapter() instanceof LinuxAdapter);
+  assert.ok(new LinuxX11Adapter() instanceof LinuxAdapter);
 
   withPlatformAndEnv('win32', {}, () => {
     const adapter = createPlatformAdapter();
@@ -145,6 +156,73 @@ test('createPlatformAdapter selects the right adapter for each OS and session ty
     assert.ok(adapter instanceof DefaultAdapter);
     assert.equal(adapter.isWayland, false);
   });
+});
+
+test('LinuxAdapter cascades across Wayland, X11, xsel, and Electron clipboard backends', async () => {
+  // Mixed Wayland + XWayland: wl-paste empty, Electron selection empty, falls back to xsel primary
+  const calls = [];
+  const waylandMixed = new LinuxAdapter({
+    isWayland: true,
+    readClipboard: async (type) => {
+      calls.push(['electron', type || 'clipboard']);
+      return '';
+    },
+    runCommand: async (bin, args) => {
+      calls.push([bin, ...args]);
+      if (bin === 'xsel' && args[0] === '-op') {
+        return '  from xsel primary  ';
+      }
+      return '';
+    },
+  });
+
+  const text = await waylandMixed.getSelectedText();
+  assert.equal(text, 'from xsel primary');
+  assert.deepEqual(calls, [
+    ['wl-paste', '--primary', '--no-newline'],
+    ['electron', 'selection'],
+    ['xclip', '-o', '-selection', 'primary'],
+    ['xsel', '-op'],
+  ]);
+
+  // Generic non-Wayland session: prefers Electron selection first
+  const x11Calls = [];
+  const genericLinux = new LinuxAdapter({
+    isWayland: false,
+    readClipboard: async (type) => {
+      x11Calls.push(['electron', type || 'clipboard']);
+      return type === 'selection' ? 'selected via electron' : '';
+    },
+    runCommand: async (bin, args) => {
+      x11Calls.push([bin, ...args]);
+      return '';
+    },
+  });
+  assert.equal(await genericLinux.getSelectedText(), 'selected via electron');
+  assert.deepEqual(x11Calls, [['electron', 'selection']]);
+});
+
+test('LinuxAdapter.getCursorPosition uses synthetic center when compositor reports (0, 0)', () => {
+  const origGetCursor = fakeElectron.screen.getCursorScreenPoint;
+  try {
+    fakeElectron.screen.getCursorScreenPoint = () => ({ x: 0, y: 0 });
+    const adapter = new LinuxAdapter({ isWayland: false });
+    assert.deepEqual(adapter.getCursorPosition(), { x: 960, y: 360, synthetic: true });
+
+    fakeElectron.screen.getCursorScreenPoint = () => ({ x: 320, y: 480 });
+    assert.deepEqual(adapter.getCursorPosition(), { x: 320, y: 480, synthetic: false });
+  } finally {
+    fakeElectron.screen.getCursorScreenPoint = origGetCursor;
+  }
+});
+
+test('parseCliTriggerCommand parses trigger, toggle, show, quit, and defaults cleanly', () => {
+  assert.equal(parseCliTriggerCommand(['expobot', '--trigger']), 'trigger');
+  assert.equal(parseCliTriggerCommand(['expobot', '--toggle']), 'toggle');
+  assert.equal(parseCliTriggerCommand(['expobot', '--show']), 'show');
+  assert.equal(parseCliTriggerCommand(['expobot', '--quit']), 'quit');
+  assert.equal(parseCliTriggerCommand(['expobot']), 'trigger');
+  assert.equal(parseCliTriggerCommand(null), 'trigger');
 });
 
 test('WindowsAdapter and MacOSAdapter configure overlay windows and read cursor position', () => {

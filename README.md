@@ -1,10 +1,22 @@
-# Expobot
+<p align="center">
+  <img src="assets/icon.png" alt="Expobot logo" width="84" height="84" />
+</p>
 
-[![License: MIT](https://img.shields.io/github/license/NikhilDasari6/expobot)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/NikhilDasari6/expobot/ci.yml?branch=main&label=CI)](https://github.com/NikhilDasari6/expobot/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/NikhilDasari6/expobot?display_name=tag)](https://github.com/NikhilDasari6/expobot/releases)
+<h1 align="center">Expobot</h1>
 
-A lightweight, floating curved liquid-glass desktop overlay that instantly explains highlighted text anywhere on your screen — powered by **Google Gemini** or **Local Ollama / OpenAI-compatible models**, with streaming responses and multi-turn follow-up questions.
+<p align="center">
+  A lightweight, floating curved liquid-glass desktop overlay that instantly explains highlighted text anywhere on your screen — powered by <strong>Google Gemini</strong> or <strong>Local Ollama</strong> (100% offline).
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/NikhilDasari6/expobot" alt="License: MIT" /></a>
+  <a href="https://github.com/NikhilDasari6/expobot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/NikhilDasari6/expobot/ci.yml?branch=main&label=CI" alt="CI" /></a>
+  <a href="https://github.com/NikhilDasari6/expobot/releases"><img src="https://img.shields.io/github/v/release/NikhilDasari6/expobot?display_name=tag" alt="Release" /></a>
+</p>
+
+<p align="center">
+  <strong>Linux</strong> (AppImage · .deb · .rpm) &nbsp;·&nbsp; <strong>Windows</strong> (.exe) &nbsp;·&nbsp; <strong>macOS</strong> (.dmg)
+</p>
 
 ---
 
@@ -18,7 +30,7 @@ A lightweight, floating curved liquid-glass desktop overlay that instantly expla
 - **Curved Liquid-Glass UI**: Concentric frosted glass card with **Dark**, **Light**, and **System** appearance modes, GPU-only `transform`/`opacity` motion, and full `prefers-reduced-motion` support.
 - **Multi-Turn Follow-Ups & Refinement Chips**: Ask follow-up questions in the same context or tap **Simpler**, **Example**, or **Key point** for one-click refinements.
 - **Start on Login**: Toggle **Start on login** in Settings or the System Tray to launch Expobot silently in the background (`--hidden`) when your PC starts.
-- **Cross-Platform**: Native platform adapters and automated releases for **Linux (GNOME Wayland & X11)**, **Windows**, and **macOS**.
+- **Cross-Platform**: Native platform adapters and automated releases for **Linux**, **Windows**, and **macOS**.
 - **Privacy & Security First**: Keys stay local (`0600` permissions in `userData/config.json` or via `GEMINI_API_KEY`), strict CSP, allowlisted external links, and XSS-safe markdown rendering.
 
 ---
@@ -30,7 +42,7 @@ A lightweight, floating curved liquid-glass desktop overlay that instantly expla
 Grab the latest build for your OS from [**GitHub Releases**](https://github.com/NikhilDasari6/expobot/releases):
 
 - **Windows**: `Expobot.Setup.<version>.exe` (installer) or `Expobot.<version>.exe` (portable)
-- **Linux**: `Expobot-<version>.AppImage` or `expobot_<version>_amd64.deb`
+- **Linux**: `Expobot-<version>.AppImage` (universal), `expobot_<version>_amd64.deb` (Debian/Ubuntu/Mint), or `expobot-<version>.x86_64.rpm` (Fedora/openSUSE)
 - **macOS**: `Expobot-<version>-arm64.dmg`
 
 On first launch, Expobot opens a short **Welcome & Quick Setup** screen to connect a free Gemini API key (in 2 clicks) or auto-detect local Ollama (in 1 click).
@@ -39,18 +51,15 @@ On first launch, Expobot opens a short **Welcome & Quick Setup** screen to conne
 
 **Prerequisites:**
 - **Node.js** v20+ (v22 recommended) and **npm**
-- **Linux (Wayland)**: `wl-clipboard` (`wl-paste`) for reading the primary selection and clipboard
+- **Linux (optional):** `wl-clipboard` (`wl-paste`), `xclip`, or `xsel` for enhanced primary-selection capture across all apps
 
 ```bash
 git clone https://github.com/NikhilDasari6/expobot.git
 cd expobot
 npm install
 
-# Launch (Windows, macOS, and Linux X11 / XWayland)
+# Launch on Linux, Windows, or macOS (auto-detects Linux display backend)
 npm start
-
-# Launch on Linux native Wayland (Ozone)
-npm run start:wayland
 ```
 
 > Pass `--hidden` (e.g., `npx electron . --hidden`) to start silently in the system tray, or enable **Start on login** in Settings.
@@ -77,23 +86,15 @@ npm run start:wayland
 
 ## Platform Usage & Shortcuts
 
-### Linux (GNOME Wayland)
-Wayland prevents unfocused apps from capturing global shortcuts directly. Bind a native GNOME custom shortcut to `bin/trigger.sh`:
+### Linux
+Expobot automatically detects your Linux session, display backend (`ozone-platform-hint=auto`), and available clipboard/selection tools (`wl-paste`, Electron selection, `xclip`, `xsel`) across desktop environments and window managers (GNOME, KDE Plasma, Hyprland, Sway, XFCE, Cinnamon, i3, etc.):
 
-1. Install `wl-clipboard` (`sudo apt install wl-clipboard` / `sudo dnf install wl-clipboard` / `sudo pacman -S wl-clipboard`).
-2. Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → +**:
-   - **Name**: `Expobot`
-   - **Command**: `/path/to/expobot/bin/trigger.sh`
-   - **Shortcut**: e.g. `Alt+Shift+E` (or `Super+E`)
-3. Highlight text anywhere and press your shortcut.
-
-Supported `bin/trigger.sh` commands:
-- `bin/trigger.sh` (or `trigger`) — capture selection and explain
-- `bin/trigger.sh show` — show the overlay without re-capturing
-- `bin/trigger.sh toggle` — hide if visible, otherwise capture and explain
-
-### Linux (X11)
-Registers the global shortcut (`Alt+Shift+E` by default) directly and reads the X11 primary selection/clipboard automatically.
+- **Automatic Global Shortcuts**: Uses native global shortcuts (including the XDG GlobalShortcuts Portal on supported desktops) with `Alt+Shift+E` by default.
+- **System Shortcut Fallback**: If your desktop environment restricts global shortcuts from background apps, bind a system keyboard shortcut directly to:
+  - `expobot --trigger` — capture highlighted text and explain (or `bin/trigger.sh` when running from source)
+  - `expobot --toggle` — hide if visible, otherwise capture and explain
+  - `expobot --show` — show the overlay without re-capturing
+- **Auto-Start**: Managed via standard XDG autostart (`~/.config/autostart/expobot.desktop`) when **Start on login** is enabled.
 
 ### Windows
 - **Default Shortcut**: `Alt+Shift+E` (browser- and editor-safe; existing v1.0–v1.2.0 installs automatically migrate from `Ctrl+Shift+E` while keeping custom shortcuts).
@@ -127,7 +128,7 @@ expobot/
 ├── src/
 │   ├── main/
 │   │   ├── index.js        # Electron lifecycle, overlay window, tray, IPC & Unix trigger socket
-│   │   ├── platform.js     # OS adapters (LinuxWayland, LinuxX11, Windows user32 helper, macOS)
+│   │   ├── platform.js     # OS adapters (unified Linux, Windows user32 helper, macOS)
 │   │   ├── autostart.js    # Cross-platform Start on login (XDG .desktop & Electron Login Items)
 │   │   ├── gemini.js       # Streaming Gemini Interactions API, Ollama client & connection checks
 │   │   ├── config.js       # Versioned local config (0600 perms, shortcut migration & key masking)
@@ -138,10 +139,10 @@ expobot/
 │       ├── app.js          # Overlay UI state, onboarding wizard, streaming & theme sync
 │       └── markdown.js     # Zero-dependency XSS-safe markdown renderer
 ├── assets/
-│   ├── icon.svg            # Vector curved glass Expobot icon
-│   └── icon.png            # 512×512 app & installer icon
+│   ├── icon.svg            # Minimalist layered-card Expobot vector logo
+│   └── icon.png            # 512×512 transparent app & installer icon
 ├── bin/
-│   └── trigger.sh          # Unix socket trigger helper for Linux / GNOME Wayland shortcuts
+│   └── trigger.sh          # Optional Unix socket trigger helper for Linux shortcuts
 └── tests/                  # Zero-dependency Node unit test suite (node:test)
 ```
 
@@ -160,7 +161,7 @@ npm test
 EXPOBOT_DEBUG=1 npm start
 
 # Build distributable packages with electron-builder (outputs to dist/)
-npm run build:linux   # AppImage + .deb
+npm run build:linux   # AppImage + .deb + .rpm
 npm run build:win     # NSIS installer + portable .exe
 npm run build:mac     # .dmg
 ```

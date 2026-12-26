@@ -1,54 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="bgGrad" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1C2230"/>
-      <stop offset="55%" stop-color="#13161D"/>
-      <stop offset="100%" stop-color="#0D1016"/>
+    <linearGradient id="squircleBg" x1="88" y1="48" x2="432" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2A303B"/>
+      <stop offset="52%" stop-color="#1B2028"/>
+      <stop offset="100%" stop-color="#11151C"/>
     </linearGradient>
-    <radialGradient id="glassGlow" cx="35%" cy="22%" r="70%">
-      <stop offset="0%" stop-color="#5AA9FF" stop-opacity="0.28"/>
-      <stop offset="55%" stop-color="#5AA9FF" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#5AA9FF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rimGrad" x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="45%" stop-color="#5AA9FF" stop-opacity="0.26"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    <linearGradient id="backCardGrad" x1="114" y1="182" x2="348" y2="378" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7D8591"/>
+      <stop offset="100%" stop-color="#6A727E"/>
     </linearGradient>
-    <linearGradient id="lensGrad" x1="68" y1="64" x2="188" y2="192" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#89C4FF"/>
-      <stop offset="50%" stop-color="#5AA9FF"/>
-      <stop offset="100%" stop-color="#2E7CE6"/>
-    </linearGradient>
-    <linearGradient id="sheenGrad" x1="40" y1="24" x2="160" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
+    <filter id="backShadow" x="92" y="166" width="278" height="240" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#05070B" flood-opacity="0.45"/>
+    </filter>
+    <filter id="frontShadow" x="136" y="114" width="290" height="252" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
   </defs>
 
-  <!-- Curved liquid-glass squircle container -->
-  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#bgGrad)"/>
-  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#glassGlow)"/>
+  <!-- Matte dark-charcoal squircle base -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#squircleBg)"/>
 
-  <!-- Subtle top liquid-glass sheen -->
-  <path d="M72 22H184C211.6 22 234 44.4 234 72V92C194 114 146 122 22 104V72C22 44.4 44.4 22 72 22Z" fill="url(#sheenGrad)"/>
+  <!-- Lower muted slate card -->
+  <g filter="url(#backShadow)">
+    <rect x="114" y="182" width="234" height="196" rx="28" fill="url(#backCardGrad)"/>
+    <rect x="115" y="183" width="232" height="194" rx="27" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2"/>
+  </g>
 
-  <!-- Specular hairline border -->
-  <rect x="17.5" y="17.5" width="221" height="221" rx="54.5" stroke="url(#rimGrad)" stroke-width="3"/>
+  <!-- Upper floating white popover card -->
+  <g filter="url(#frontShadow)">
+    <rect x="164" y="134" width="234" height="196" rx="28" fill="#FFFFFF"/>
+  </g>
 
-  <!-- Soft outer lens ring -->
-  <circle cx="128" cy="128" r="64" stroke="#5AA9FF" stroke-opacity="0.28" stroke-width="4" fill="#5AA9FF" fill-opacity="0.06"/>
-  <circle cx="128" cy="128" r="52" stroke="#89C4FF" stroke-opacity="0.45" stroke-width="2" fill="none"/>
-
-  <!-- 4-point Expobot sparkle inside the lens -->
-  <path
-    d="M128 76 C131 106, 150 125, 180 128 C150 131, 131 150, 128 180 C125 150, 106 131, 76 128 C106 125, 125 106, 128 76 Z"
-    fill="url(#lensGrad)"
-  />
-
-  <!-- Crisp inner specular core -->
-  <circle cx="128" cy="128" r="10" fill="#E8F4FF"/>
-
-  <!-- Accent satellite glint -->
-  <circle cx="174" cy="82" r="6.5" fill="#89C4FF" fill-opacity="0.9"/>
+  <!-- Sky-blue accent bar -->
+  <rect x="194" y="166" width="80" height="11" rx="5.5" fill="#499DFF"/>
 </svg>

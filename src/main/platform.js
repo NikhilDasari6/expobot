@@ -138,40 +138,63 @@ function configureStandardOverlay(win) {
   }
 }
 
-class LinuxWaylandAdapter {
-  constructor() {
-    this.isWayland = true;
+class LinuxAdapter {
+  constructor(options = {}) {
+    this.isWayland =
+      typeof options.isWayland === 'boolean' ? options.isWayland : isWaylandSession();
+    this._runCommand =
+      typeof options.runCommand === 'function' ? options.runCommand : runCommandText;
+    this._readClipboard =
+      typeof options.readClipboard === 'function' ? options.readClipboard : readClipboardTextSafe;
   }
 
   async getSelectedText() {
-    // 1. Primary selection (highlighted text) via wl-paste
-    const primary = normalizeSelection(
-      await runCommandText('wl-paste', ['--primary', '--no-newline'])
-    );
-    if (primary) {
-      return primary;
+    const waylandPrimary = () => this._runCommand('wl-paste', ['--primary', '--no-newline']);
+    const waylandClipboard = () => this._runCommand('wl-paste', ['--no-newline']);
+    const electronSelection = () => this._readClipboard('selection');
+    const electronClipboard = () => this._readClipboard();
+    const xclipPrimary = () => this._runCommand('xclip', ['-o', '-selection', 'primary']);
+    const xselPrimary = () => this._runCommand('xsel', ['-op']);
+    const xclipClipboard = () => this._runCommand('xclip', ['-o', '-selection', 'clipboard']);
+    const xselClipboard = () => this._runCommand('xsel', ['-ob']);
+
+    // Cascade across all Linux selection and clipboard backends so mixed Wayland,
+    // XWayland, and X11 apps work seamlessly on any distro or desktop environment.
+    const candidates = this.isWayland
+      ? [
+          waylandPrimary,
+          electronSelection,
+          xclipPrimary,
+          xselPrimary,
+          waylandClipboard,
+          electronClipboard,
+          xclipClipboard,
+          xselClipboard,
+        ]
+      : [
+          electronSelection,
+          xclipPrimary,
+          xselPrimary,
+          waylandPrimary,
+          electronClipboard,
+          xclipClipboard,
+          xselClipboard,
+          waylandClipboard,
+        ];
+
+    for (const readCandidate of candidates) {
+      const text = normalizeSelection(await readCandidate());
+      if (text) {
+        return text;
+      }
     }
 
-    // 2. Standard Wayland clipboard via wl-paste
-    const wlClip = normalizeSelection(
-      await runCommandText('wl-paste', ['--no-newline'])
-    );
-    if (wlClip) {
-      return wlClip;
-    }
-
-    // 3. Fallback to Electron clipboard API
-    const electronSelection = normalizeSelection(await readClipboardTextSafe('selection'));
-    if (electronSelection) {
-      return electronSelection;
-    }
-
-    return normalizeSelection(await readClipboardTextSafe());
+    return '';
   }
 
   getCursorPosition() {
     const pos = getSafeCursorPosition();
-    // On Wayland, getCursorScreenPoint() often reports (0, 0) when no app surface has pointer focus.
+    // On some Linux compositors (e.g. Wayland without pointer focus), cursor reports (0, 0).
     if (pos.x === 0 && pos.y === 0) {
       const scr = getScreen();
       if (scr && typeof scr.getPrimaryDisplay === 'function') {
@@ -193,33 +216,15 @@ class LinuxWaylandAdapter {
   }
 }
 
-class LinuxX11Adapter {
-  constructor() {
-    this.isWayland = false;
+class LinuxWaylandAdapter extends LinuxAdapter {
+  constructor(options = {}) {
+    super({ ...options, isWayland: true });
   }
+}
 
-  async getSelectedText() {
-    const electronSelection = normalizeSelection(await readClipboardTextSafe('selection'));
-    if (electronSelection) {
-      return electronSelection;
-    }
-
-    const xclipPrimary = normalizeSelection(
-      await runCommandText('xclip', ['-o', '-selection', 'primary'])
-    );
-    if (xclipPrimary) {
-      return xclipPrimary;
-    }
-
-    return normalizeSelection(await readClipboardTextSafe());
-  }
-
-  getCursorPosition() {
-    return { ...getSafeCursorPosition(), synthetic: false };
-  }
-
-  configureOverlayWindow(win) {
-    configureStandardOverlay(win);
+class LinuxX11Adapter extends LinuxAdapter {
+  constructor(options = {}) {
+    super({ ...options, isWayland: false });
   }
 }
 
@@ -570,9 +575,32 @@ class DefaultAdapter {
   }
 }
 
+function parseCliTriggerCommand(argv = []) {
+  if (!Array.isArray(argv)) {
+    return 'trigger';
+  }
+  const normalized = argv
+    .filter((arg) => typeof arg === 'string')
+    .map((arg) => arg.trim().toLowerCase());
+
+  if (normalized.includes('--quit')) {
+    return 'quit';
+  }
+  if (normalized.includes('--toggle')) {
+    return 'toggle';
+  }
+  if (normalized.includes('--show')) {
+    return 'show';
+  }
+  if (normalized.includes('--trigger')) {
+    return 'trigger';
+  }
+  return 'trigger';
+}
+
 function createPlatformAdapter() {
   if (process.platform === 'linux') {
-    return isWaylandSession() ? new LinuxWaylandAdapter() : new LinuxX11Adapter();
+    return new LinuxAdapter();
   }
   if (process.platform === 'win32') {
     return new WindowsAdapter();
@@ -587,6 +615,8 @@ module.exports = {
   createPlatformAdapter,
   isWaylandSession,
   normalizeSelection,
+  parseCliTriggerCommand,
+  LinuxAdapter,
   LinuxWaylandAdapter,
   LinuxX11Adapter,
   WindowsAdapter,
