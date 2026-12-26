@@ -5,7 +5,11 @@
 <h1 align="center">Expobot</h1>
 
 <p align="center">
-  A lightweight, floating curved liquid-glass desktop overlay that instantly explains highlighted text anywhere on your screen — powered by <strong>Google Gemini</strong> or <strong>Local Ollama</strong> (100% offline).
+  <strong>Highlight. Shortcut. Understood.</strong>
+</p>
+
+<p align="center">
+  A lightweight, floating curved liquid-glass desktop overlay that explains highlighted text, small code bugs, and screenshots anywhere on your screen — without opening a new AI tab. Powered by <strong>Google Gemini</strong> (free tier) or <strong>Local Ollama</strong> (100% offline).
 </p>
 
 <p align="center">
@@ -18,11 +22,25 @@
   <strong>Linux</strong> (AppImage · .deb · .rpm) &nbsp;·&nbsp; <strong>Windows</strong> (.exe) &nbsp;·&nbsp; <strong>macOS</strong> (.dmg)
 </p>
 
+<p align="center">
+  <img src="assets/demo.gif" alt="Expobot demo showing instant highlight explanations, in-place code bug fixes, screenshot analysis, and offline Ollama" width="840" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/NikhilDasari6/expobot/releases/download/v1.3.0/expobot-demo-1080p60.mp4"><strong>▶ Watch full 1080p60 demo with audio</strong></a>
+</p>
+
 ---
+
+## Why Expobot?
+
+Stop copying text into a browser, alt-tabbing, and starting a new chat just to understand a technical term, error message, or 3-line bug. Highlight anything on your screen, press **`Alt+Shift+E`**, and read a crisp streamed explanation right beside what you're working on.
 
 ## Features
 
 - **Instant Selection Explanations**: Highlight text in any app and press a shortcut to stream a clear explanation right beside what you're reading.
+- **In-Place Code Bug Explanations**: Highlight a buggy snippet in your editor to pinpoint the root cause and copy the fix in one click without leaving your code.
+- **Screenshot & Image Explanations**: Upload a screenshot from the header, empty state, follow-up bar, or System Tray — or simply **paste (`Ctrl+V` / `Cmd+V`)** or **drag & drop** any image onto the card to explain equations, charts, diagrams, code screenshots, or error dialogs (works with Gemini and vision-capable Ollama models like `llama3.2-vision`, `gemma3`, or `llava`).
 - **2-Click First-Time Setup**:
   - **Google Gemini (Free API)**: Open Google AI Studio straight from the Welcome screen, copy your key, and click **Use & Connect** when Expobot detects it on your clipboard — with live connection verification and automatic `503` high-demand fallback.
   - **Ollama / Local Offline AI**: Automatically detects local Ollama (`http://localhost:11434/api/tags`), lists your installed models, and connects in one click with zero API keys (also supports OpenRouter, Groq, LM Studio, or any OpenAI-compatible server).
@@ -111,13 +129,14 @@ Expobot automatically detects your Linux session, display backend (`ozone-platfo
 
 | Control | Action |
 | ------- | ------ |
+| **Upload screenshot** icon | Upload a screenshot from disk (or paste `Ctrl+V` / drag & drop onto the card) to explain images |
 | **Close (`✕`)** button | Closes/hides the overlay (stays open until you click Close) |
 | **Pin** button | Toggles keeping the overlay always on top of other windows |
 | **Copy** button | Copies the latest explanation to the clipboard |
 | **Refinement chips** | One-tap *Simpler*, *Example*, or *Key point* follow-ups |
 | **Follow-up bar** | Ask custom follow-up questions in the same conversation |
 | **Settings** button | Switch AI provider, model, style, Dark/Light/System theme, shortcut, and Start on login |
-| **System Tray** | Explain Selection, Show Overlay, Welcome Guide, Settings, Start on login, Quit |
+| **System Tray** | Explain Selection, Explain Screenshot…, Show Overlay, Welcome Guide, Settings, Start on login, Quit |
 
 ---
 
@@ -139,10 +158,13 @@ expobot/
 │       ├── app.js          # Overlay UI state, onboarding wizard, streaming & theme sync
 │       └── markdown.js     # Zero-dependency XSS-safe markdown renderer
 ├── assets/
+│   ├── demo.gif            # Optimized looping launch demo preview
 │   ├── icon.svg            # Minimalist layered-card Expobot vector logo
 │   └── icon.png            # 512×512 transparent app & installer icon
 ├── bin/
 │   └── trigger.sh          # Optional Unix socket trigger helper for Linux shortcuts
+├── scripts/demo-video/     # Isolated live capture, SFX, and GPU Remotion render pipeline
+├── demo-video/remotion/    # Standalone Remotion v4 studio (isolated from root package.json)
 └── tests/                  # Zero-dependency Node unit test suite (node:test)
 ```
 

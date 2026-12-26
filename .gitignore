@@ -8,3 +8,7 @@ SingletonCookie
 SingletonLock
 SingletonSocket
 config.json
+demo-video/build/
+demo-video/output/
+demo-video/remotion/node_modules/
+demo-video/remotion/public/media/

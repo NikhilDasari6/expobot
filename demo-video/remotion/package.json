@@ -1,0 +1,24 @@
+{
+  "name": "expobot-demo-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Isolated Remotion v4 studio for Expobot's 15s 60fps launch commercial",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio src/index.ts"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.295",
+    "@remotion/shapes": "4.0.295",
+    "@remotion/transitions": "4.0.295",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.295"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "playwright-core": "^1.51.1",
+    "typescript": "^5.7.3"
+  }
+}
